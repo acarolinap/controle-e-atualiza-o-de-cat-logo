@@ -7,7 +7,7 @@ Uso: python fase3_gerador.py
 Regras:
   * O PDF ESPELHA o catálogo em mandarim: cada página de origem vira uma página brasileira,
     com os mesmos cards na mesma ordem. SKUs repetidos no original ficam repetidos.
-    (Dados: tabela catalogo_cards, gerada pela Fase 2c.)
+    (Dados: tabela catalogo_cards, gerada pela Fase 2c / atualizada pela Fase 4.)
   * Só entram cards cujo SKU não esteja marcado como inativo em catalogo_produtos
     (status_publicacao <> 'ativo' tira o SKU de todas as páginas).
   * Título vermelho (PROMOÇÃO / NOVIDADES) só nas páginas que têm esse título no original
@@ -17,12 +17,18 @@ Regras:
   * Nome em português: o de catalogo_produtos (traduções) tem prioridade sobre o do card.
   * Valores ausentes nunca são inventados: sem nome em português, sai só o nome em chinês;
     sem status, a faixa fica só com a logo.
+  * Fotos: o arquivo original é usado sem recodificar (JPEG da Fase 1c), o que mantém a qualidade
+    do PDF chinês e o arquivo pequeno. --leve reduz as fotos para um PDF ainda menor.
+  * Ao juntar os lotes, objetos repetidos (fontes, logos, fotos) são removidos sem perda,
+    detectando sozinho os nomes de parâmetro certos para a versão do pypdf instalada.
   * Os lotes têm um número de páginas inteiro (PAGINAS_POR_LOTE).
   * Logo: --logo > variável de ambiente LOGO_PATH > primeiro arquivo "logo*" encontrado em
     LOGO_DIRS. A margem transparente da logo é recortada automaticamente (precisa do Pillow);
     se não achar a logo, usa o texto.
 """
 import argparse
+import hashlib
+import inspect
 import os
 from pathlib import Path
 
@@ -115,11 +121,35 @@ def status_para_rotulos(status):
     return None, None
 
 
+LEVE = None   # (escala, qualidade) quando --leve está ativo
+
+
+def foto_leve(p):
+    """Versão reduzida da foto (cache em SAIDA_DIR/fotos_leves). Só para o modo --leve."""
+    escala, qualidade = LEVE
+    chave = hashlib.sha1(f"{p.resolve()}|{p.stat().st_mtime_ns}|{escala}|{qualidade}".encode()).hexdigest()[:12]
+    destino = Path(SAIDA_DIR) / "fotos_leves" / f"{chave}.jpg"
+    if not destino.exists():
+        from PIL import Image
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        with Image.open(p) as im:
+            im = im.convert("RGB")
+            if escala < 1:
+                im = im.resize((max(1, int(im.width * escala)), max(1, int(im.height * escala))), Image.LANCZOS)
+            im.save(destino, "JPEG", quality=qualidade, optimize=True, progressive=True)
+    return destino
+
+
 def imagem_para_uri(caminho):
+    """URI da foto do card. Padrão: o arquivo original, sem recodificar (Chromium embute JPEG intacto)."""
     if not caminho:
         return None
     p = Path(caminho)
-    return p.resolve().as_uri() if p.exists() else None
+    if not p.exists():
+        return None
+    if LEVE:
+        p = foto_leve(p)
+    return p.resolve().as_uri()
 
 
 def localizar_logo(caminho=None):
@@ -281,6 +311,32 @@ def intervalo_paginas(texto):
     return int(texto), int(texto)
 
 
+# -------------------------------------------------------- junção dos lotes
+def comprimir_objetos_repetidos(merger):
+    """Remove objetos repetidos (fontes, logos, fotos) entre os lotes, sem perda de
+    qualidade. Em vez de adivinhar por tentativa e erro, pergunta à própria função
+    quais nomes de parâmetro ela aceita - funciona em qualquer versão do pypdf,
+    passada ou futura (pypdf trocou remove_identicals/remove_orphans por
+    remove_duplicates/remove_unreferenced na v7)."""
+    if not hasattr(merger, "compress_identical_objects"):
+        print("  aviso: esta versão do pypdf não remove objetos repetidos (atualize: pip install -U pypdf).")
+        return
+    params = inspect.signature(merger.compress_identical_objects).parameters
+    kwargs = {}
+    if "remove_duplicates" in params:
+        kwargs["remove_duplicates"] = True
+    elif "remove_identicals" in params:
+        kwargs["remove_identicals"] = True
+    if "remove_unreferenced" in params:
+        kwargs["remove_unreferenced"] = True
+    elif "remove_orphans" in params:
+        kwargs["remove_orphans"] = True
+    try:
+        merger.compress_identical_objects(**kwargs)
+    except Exception as erro:
+        print(f"  aviso: não foi possível remover objetos repetidos ({erro}).")
+
+
 def gerar_pdf_catalogo(paginas_origem=None, logo=None):
     verificar_template()
     inicio, fim = intervalo_paginas(paginas_origem)
@@ -333,17 +389,22 @@ def gerar_pdf_catalogo(paginas_origem=None, logo=None):
     merger = PdfWriter()
     for pdf in pdfs_parciais:
         merger.append(str(pdf))
+    comprimir_objetos_repetidos(merger)   # remove fontes, logos e fotos repetidos entre os lotes
     pdf_final = Path(SAIDA_DIR, "catalogo_final_lukton.pdf").resolve()
     with open(pdf_final, "wb") as saida:
         merger.write(saida)
     merger.close()
 
-    print(f"\n[SUCESSO] Catálogo PDF gerado com sucesso em:\n-> {pdf_final}\n")
+    print(f"\n[SUCESSO] Catálogo PDF gerado com sucesso ({pdf_final.stat().st_size / 1e6:.1f} MB) em:\n-> {pdf_final}\n")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Gera o catálogo PDF a partir do banco.")
     ap.add_argument("--paginas", help="só estas páginas de origem, ex.: 1-12 (teste rápido)")
     ap.add_argument("--logo", help="caminho da logo (png/svg/webp/jpg)")
+    ap.add_argument("--leve", action="store_true",
+                    help="PDF mais leve: fotos a 70%% do tamanho e JPEG 75 (perde nitidez; o padrão mantém o original)")
     a = ap.parse_args()
+    if a.leve:
+        LEVE = (0.7, 75)
     gerar_pdf_catalogo(a.paginas, a.logo)

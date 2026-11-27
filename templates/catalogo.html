@@ -366,6 +366,22 @@ body {
     font-size: 11px;
     font-weight: 700;
 }
+
+
+
+
+
+/* Correcao definitiva: altura exata da pagina A4, selos visiveis e foto flexivel */
+.pagina { height: 297mm !important; max-height: 297mm !important; overflow: hidden !important; }
+.corpo { flex: 1 1 0% !important; min-height: 0 !important; padding-bottom: 10px !important; }
+.grade { height: 100% !important; grid-template-rows: repeat(3, minmax(0, 1fr)) !important; row-gap: 18px !important; padding-bottom: 12px !important; }
+.card { height: 100% !important; min-height: 0 !important; }
+.foto { flex: 1 1 0% !important; min-height: 0 !important; overflow: hidden !important; }
+.foto img { max-width: 100% !important; max-height: 100% !important; object-fit: contain !important; }
+.sku, .nome, .pcs, .preco, .faixa { flex-shrink: 0 !important; }
+.nome.longo { font-size: 9px !important; line-height: 1.08 !important; }
+.selos { flex: 0 0 46px !important; height: 46px !important; position: relative; z-index: 2; }
+.rodape { flex: 0 0 auto !important; position: relative; z-index: 2; }
 </style>
 </head>
 <body>
@@ -423,8 +439,8 @@ body {
                     {% endif %}
                 </div>
                 {% if p.sku %}<div class="sku">{{ p.sku }}</div>{% endif %}
-                {% if p.nome_pt %}<div class="nome{% if p.nome_pt|length > 30 %} longo{% endif %}">{{ p.nome_pt }}</div>{% endif %}
-                {% if p.nome_cn %}<div class="nome cn{% if p.nome_cn|length > 18 %} longo{% endif %}">{{ p.nome_cn }}</div>{% endif %}
+                {% if p.nome_pt and p.nome_pt != p.sku %}<div class="nome{% if p.nome_pt|length > 30 %} longo{% endif %}">{{ p.nome_pt }}</div>{% endif %}
+                {% if p.nome_cn and p.nome_cn != p.sku and p.nome_cn != p.nome_pt %}<div class="nome cn{% if p.nome_cn|length > 18 %} longo{% endif %}">{{ p.nome_cn }}</div>{% endif %}
                 {% if p.pcs_cx is not none %}<div class="pcs">{{ p.pcs_cx }} PCS/CX</div>{% endif %}
                 <div class="preco">
                     <span class="moeda">R$</span>
@@ -470,6 +486,9 @@ body {
 
 </section>
 {% endfor %}
+
+
+
 
 </body>
 </html>

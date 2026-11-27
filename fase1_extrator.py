@@ -419,6 +419,12 @@ def processar_geral(n, palavras, imgs, dims, a, salvar_foto, vistos):
                 vistos[p["sku"]] = n
             vistos[("img", nome_arq)] = n
             salvar_foto(foto, nome_arq)
+        else:                                   # card sem SKU lido: guarda a foto mesmo assim
+            nome_arq = f"SEM-SKU__p{n}_{len(regs) + 1}"
+            vistos[("img", nome_arq)] = n
+            salvar_foto(foto, nome_arq)
+            p["imagem_arquivo"] = nome_arq + ".png"
+            p["avisos"].append(f"foto salva sem SKU ({nome_arq}.png)")
         regs.append(p)
     return regs
 

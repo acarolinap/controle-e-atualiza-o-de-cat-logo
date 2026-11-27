@@ -15,12 +15,9 @@ Regras:
   * Ordem e página de cada card = ordem do produtos.json do catálogo geral (a da Fase 1).
   * Cada card guarda os SEUS valores (preço, PCS/CX, status): o mesmo SKU pode ter valores
     diferentes em páginas diferentes, e o original é respeitado.
-  * O catálogo em mandarim é a verdade: cada card mostra exatamente o que o original diz (preço,
-    PCS/CX, status, nome em chinês), mesmo que haja conflito ou erro no original.
-    O catálogo traduzido (--traduzido) só empresta o NOME EM PORTUGUÊS dos SKUs que ele traz, e
-    só quando o card não tem nome em português próprio. (--traduzido-completo restaura o
-    comportamento antigo, em que ele sobrescrevia preço, PCS/CX, status, nomes e imagem.)
-  * Imagem: cada card usa o PNG da sua própria ocorrência (SKU.png, SKU__pN.png, SKU__pN_2.png),
+  * O catálogo traduzido (mais novo, já em português) substitui os valores dos SKUs que ele traz.
+  * Imagem: com --fotos, cada card usa a foto original (Fase 1c) da sua página e posição.
+    Sem ela, usa o PNG da sua própria ocorrência (SKU.png, SKU__pN.png, SKU__pN_2.png),
     com a mesma regra de nomes da Fase 1. Para SKUs do traduzido vale a imagem de saida/assets/img.
   * Com --pdf: grava o título de cada página (NOVIDADES / PROMOÇÃO) e o preço promocional dos
     cards em promoção (特价 / promocao), card a card.
@@ -95,7 +92,18 @@ def nome_arquivo(sku, pagina, usados):
 
 
 # ------------------------------------------------------------------ montagem
-def montar_cards(geral, traduzido, pasta_geral, pasta_trad, completo=False):
+def foto_nativa(pasta_fotos, pagina, posicao):
+    """Foto original extraída pela Fase 1c (p{pagina}_{posicao}.jpg), se existir."""
+    if not pasta_fotos:
+        return None
+    for ext in ("jpg", "jpeg", "png"):
+        f = Path(pasta_fotos) / f"p{pagina:03d}_{posicao:02d}.{ext}"
+        if f.exists():
+            return f
+    return None
+
+
+def montar_cards(geral, traduzido, pasta_geral, pasta_trad, pasta_fotos=None):
     """Retorna (cards, problemas). Cada card é um dict pronto para a tabela."""
     trad = {}
     for p in traduzido:
@@ -104,7 +112,6 @@ def montar_cards(geral, traduzido, pasta_geral, pasta_trad, completo=False):
             trad[sku.upper()] = p
 
     cards, problemas = [], []
-    nomes_emprestados = 0
     usados, posicao = set(), {}
     for p in geral:
         pagina = int(p["pagina"])
@@ -125,25 +132,26 @@ def montar_cards(geral, traduzido, pasta_geral, pasta_trad, completo=False):
             "imagem": None,
         }
 
-        # imagem da própria ocorrência (só existe quando o SKU foi lido)
+        # imagem: 1) foto original da Fase 1c (leve, mesma qualidade do PDF chinês);
+        #         2) PNG da Fase 1 (regra de nomes por SKU), só se não houver a original
+        nativa = foto_nativa(pasta_fotos, pagina, card["posicao"])
+        if nativa:
+            card["imagem"] = nativa.as_posix()
         if sku_original:
             arquivo = Path(pasta_geral) / nome_arquivo(sku_original, pagina, usados)
-            if arquivo.exists():
-                card["imagem"] = arquivo.as_posix()
-            else:
-                problemas.append(("sem_imagem", card, f"não existe {arquivo.as_posix()}"))
+            if not nativa:
+                if arquivo.exists():
+                    card["imagem"] = arquivo.as_posix()
+                else:
+                    problemas.append(("sem_imagem", card, f"não existe {arquivo.as_posix()}"))
         else:
             problemas.append(("sem_sku", card, "SKU não lido no PDF: preencher à mão"))
+            if not nativa:
+                problemas.append(("sem_imagem", card, "card sem SKU e sem foto original"))
 
+        # o catálogo traduzido (mais novo) prevalece para os SKUs que ele traz
         t = trad.get(sku) if sku else None
-        if t and not completo:
-            # espelho do original: do traduzido só vem o nome em português, e só se o card não tem
-            nome = texto(t.get("nome_pt"))
-            if nome and not card["nome_pt"]:
-                card["nome_pt"] = nome
-                nomes_emprestados += 1
-        elif t:
-            # modo antigo: o traduzido (mais novo) prevalece para os SKUs que ele traz
+        if t:
             for campo_card, campo_t, tipo in (("preco_brl", "preco_brl", float), ("pcs_cx", "pcs_cx", int)):
                 v = numero(t.get(campo_t), tipo)
                 if v is not None:
@@ -156,10 +164,10 @@ def montar_cards(geral, traduzido, pasta_geral, pasta_trad, completo=False):
             if status:
                 card["status_montagem"] = status
             img_t = Path(pasta_trad) / f"{sku}.png"
-            if img_t.exists():
+            if img_t.exists() and not nativa:
                 card["imagem"] = img_t.as_posix()
         cards.append(card)
-    return cards, problemas, nomes_emprestados
+    return cards, problemas
 
 
 def aplicar_promocoes(cards, promos):
@@ -244,20 +252,18 @@ def main():
     ap.add_argument("--traduzido", help="produtos.json do catálogo traduzido (prevalece)")
     ap.add_argument("--pdf", help="PDF do catálogo em mandarim (títulos das páginas e promoções)")
     ap.add_argument("--imagens", default=os.path.join("saida_geral", "assets", "img"))
+    ap.add_argument("--fotos", help="pasta com as fotos originais da Fase 1c (p001_01.jpg ...); "
+                                    "têm prioridade sobre os PNG")
     ap.add_argument("--imagens-traduzido", default=os.path.join("saida", "assets", "img"))
     ap.add_argument("--auditoria", default=os.path.join("saida", "auditoria_cards.csv"))
     ap.add_argument("--dry-run", action="store_true", help="calcula e gera o relatório, sem gravar")
-    ap.add_argument("--traduzido-completo", action="store_true",
-                    help="o traduzido sobrescreve preço, PCS/CX, status, nomes e imagem (não recomendado: "
-                         "foge do catálogo em mandarim)")
     ap.add_argument("--forcar", action="store_true",
                     help="grava mesmo que o número de cards por página não bata com o PDF")
     a = ap.parse_args()
 
     geral = ler_json(a.geral)
     traduzido = ler_json(a.traduzido) if a.traduzido else []
-    cards, problemas, emprestados = montar_cards(geral, traduzido, a.imagens, a.imagens_traduzido,
-                                                 completo=a.traduzido_completo)
+    cards, problemas = montar_cards(geral, traduzido, a.imagens, a.imagens_traduzido, a.fotos)
 
     titulos, sem_par, promos = {}, [], []
     if a.pdf:
@@ -281,9 +287,6 @@ def main():
     n_promo = sum(1 for c in cards if c["preco_promocional"] is not None)
     print(f"Cards: {len(cards)} em {len(por_pagina)} páginas (a Fase 3 gera 1 página por página de origem)")
     print(f"SKUs únicos: {len(set(skus))} | ocorrências repetidas mantidas: {repetidos}")
-    if traduzido:
-        print("Traduzido: " + ("sobrescreveu os valores do original (--traduzido-completo)" if a.traduzido_completo
-              else f"só o nome em português foi aproveitado, em {emprestados} cards (valores = catálogo em mandarim)"))
     print(f"Páginas com título: " + (", ".join(f"{n}:{t}" for n, t in titulos.items() if t) or "nenhuma"))
     print(f"Cards em promoção ligados: {n_promo} de {len(promos)} detectados no PDF")
     for tipo in ("sem_sku", "sem_imagem"):
