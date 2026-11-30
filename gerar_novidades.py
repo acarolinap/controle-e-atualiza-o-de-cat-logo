@@ -270,22 +270,55 @@ def achar_imagem(item, idx_exato, arquivos):
     return None, ""
 
 
+def _detectar_mime_e_ext(raw_bytes, caminho=None):
+    if raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png", ".png"
+    if raw_bytes.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg", ".jpg"
+    if raw_bytes.startswith(b"RIFF") and raw_bytes[8:12] == b"WEBP":
+        return "image/webp", ".webp"
+    if raw_bytes.startswith(b"BM"):
+        return "image/bmp", ".bmp"
+    if caminho and caminho.suffix.lower() in EXT_IMAGEM:
+        ext = caminho.suffix.lower()
+        mime = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+            ".bmp": "image/bmp",
+        }[ext]
+        return mime, ext
+    return "image/jpeg", ".jpg"
+
+
 def bytes_para_data_uri(fonte):
-    """Aceita Path ou bytes de imagem e converte para JPEG base64."""
-    im = Image.open(fonte) if isinstance(fonte, Path) else Image.open(io.BytesIO(fonte))
-    with im:
-        im = ImageOps.exif_transpose(im)
-        if im.mode in ("RGBA", "LA", "P"):
-            im = im.convert("RGBA")
-            fundo = Image.new("RGB", im.size, (255, 255, 255))
-            fundo.paste(im, mask=im.split()[3])
-            im = fundo
-        else:
-            im = im.convert("RGB")
-        im.thumbnail((IMG_MAX_PX, IMG_MAX_PX), Image.LANCZOS)
-        buf = io.BytesIO()
-        im.save(buf, "JPEG", quality=IMG_QUALIDADE, optimize=True)
-    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    """Preserva qualidade/resolução original; só corrige rotação EXIF se necessário."""
+    if isinstance(fonte, Path):
+        raw = fonte.read_bytes()
+        caminho = fonte
+    else:
+        raw = fonte
+        caminho = None
+
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            exif = im.getexif()
+            orientacao = exif.get(274, 1) if exif else 1
+            if orientacao and orientacao != 1:
+                corrigida = ImageOps.exif_transpose(im)
+                buf = io.BytesIO()
+                formato = im.format or "PNG"
+                if formato.upper() in ("JPG", "JPEG"):
+                    corrigida.convert("RGB").save(buf, "JPEG", quality=98, subsampling=0)
+                else:
+                    corrigida.save(buf, formato)
+                raw = buf.getvalue()
+    except Exception:
+        pass
+
+    mime, _ = _detectar_mime_e_ext(raw, caminho)
+    return f"data:{mime};base64," + base64.b64encode(raw).decode()
 
 
 def arquivo_para_data_uri(caminho):
@@ -531,25 +564,28 @@ def main():
     for it in itens:
         ordem = it["_ordem"]
         avisos = []
-        foto_path, tipo_match = achar_imagem(it, idx_exato, arquivos)
         foto = None
         origem_img = ""
-        if foto_path:
-            origem_img = foto_path.name
-            if tipo_match == "parcial":
-                avisos.append("imagem por correspondência parcial (conferir)")
-            try:
-                foto = bytes_para_data_uri(foto_path)
-            except Exception as e:
-                avisos.append(f"erro ao abrir imagem: {e}")
-        elif it.get("_img_bytes"):
+
+        if it.get("_img_bytes"):
             origem_img = "(embutida na planilha)"
             try:
                 foto = bytes_para_data_uri(it["_img_bytes"])
             except Exception as e:
                 avisos.append(f"erro ao extrair imagem da planilha: {e}")
-        else:
-            avisos.append("sem imagem")
+
+        if not foto:
+            foto_path, tipo_match = achar_imagem(it, idx_exato, arquivos)
+            if foto_path:
+                origem_img = foto_path.name
+                if tipo_match == "parcial":
+                    avisos.append("imagem por correspondência parcial (conferir)")
+                try:
+                    foto = bytes_para_data_uri(foto_path)
+                except Exception as e:
+                    avisos.append(f"erro ao abrir imagem: {e}")
+            elif not origem_img:
+                avisos.append("sem imagem")
 
         if not it["nome_pt"]:
             avisos.append("sem nome em português")

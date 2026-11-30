@@ -192,6 +192,8 @@
       font-size: var(--fs-codigo);
       line-height: 1.1;
       color: var(--texto);
+      white-space: nowrap;
+      overflow: hidden;
     }
     .codigo small {
       display: block;
@@ -225,20 +227,28 @@
     .nomes {
       flex: 0 0 var(--nomes-h);
       height: var(--nomes-h);
+      max-height: var(--nomes-h);
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      padding: 0.6mm 1.2mm 0.4mm;
+      gap: 0.3mm;
+      padding: 0.4mm 1.2mm;
       font-family: "Etna", "Montserrat", "Segoe UI", Arial, "Microsoft YaHei", "Noto Sans SC", sans-serif;
       font-size: var(--fs-nome);
-      line-height: 1.15;
+      line-height: 1.12;
       font-weight: 600;
       color: var(--texto);
+    }
+    .nomes .cn,
+    .nomes .pt {
+      overflow-wrap: break-word;
+      word-break: break-word;
     }
     .nomes .cn {
       font-family: "Noto Sans SC", "Microsoft YaHei", "Etna", sans-serif;
       font-size: calc(8.0pt * var(--escala-cards));
-      line-height: 1.18;
+      line-height: 1.12;
       font-weight: 600;
     }
 
@@ -342,7 +352,7 @@
           </div>
           <div class="nomes">
             {% if c.nome_cn %}<div class="cn">{{ c.nome_cn }}</div>{% endif %}
-            <div>{{ c.nome_pt }}</div>
+            {% if c.nome_pt %}<div class="pt">{{ c.nome_pt }}</div>{% endif %}
           </div>
         </div>
       {% endfor %}
@@ -363,5 +373,44 @@
     {% endif %}
   </section>
 {% endfor %}
+
+<script>
+  function ajustarTextos() {
+    document.querySelectorAll(".nomes").forEach((box) => {
+      const pt = box.querySelector(".pt");
+      const cn = box.querySelector(".cn");
+      let fsPt = pt ? parseFloat(getComputedStyle(pt).fontSize) : 0;
+      let fsCn = cn ? parseFloat(getComputedStyle(cn).fontSize) : 0;
+      const minPt = 7.0;
+      const minCn = 6.5;
+
+      while (box.scrollHeight > box.clientHeight + 0.5 && (fsPt > minPt || fsCn > minCn)) {
+        if (pt && fsPt > minPt) {
+          fsPt = Math.max(minPt, fsPt - 0.5);
+          pt.style.fontSize = fsPt + "px";
+        }
+        if (cn && fsCn > minCn) {
+          fsCn = Math.max(minCn, fsCn - 0.5);
+          cn.style.fontSize = fsCn + "px";
+        }
+      }
+    });
+
+    document.querySelectorAll(".codigo").forEach((el) => {
+      let fs = parseFloat(getComputedStyle(el).fontSize);
+      const minFs = 7.5;
+      while (el.scrollWidth > el.clientWidth + 0.5 && fs > minFs) {
+        fs = Math.max(minFs, fs - 0.5);
+        el.style.fontSize = fs + "px";
+      }
+    });
+  }
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(ajustarTextos);
+  } else {
+    window.addEventListener("load", ajustarTextos);
+  }
+</script>
 </body>
 </html>
