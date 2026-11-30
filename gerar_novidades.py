@@ -1,47 +1,4 @@
-"""Gera o catálogo de NOVIDADES (PDF) a partir do que estiver na pasta base.
-
-Como funciona: a cada execução o script lê a pasta (padrão: ./novidades), encontra a
-planilha e as imagens, traduz os nomes que estiverem sem português (reaproveitando a
-memória traducoes_pt.csv e o DeepL do traduzir_catalogo.py) e monta o PDF no layout
-de referência (cabeçalho verde, cards 3x3, rodapé verde). Nada fica fixo no código:
-trocando o conteúdo da pasta, o catálogo muda.
-
-CONTEÚDO DA PASTA BASE
-  - 1 planilha (.xlsx, .xlsm ou .csv). Se houver mais de uma, usa a mais recente.
-  - Imagens dos produtos (.jpg, .jpeg, .png, .webp).
-  - (opcional) logo.png            -> logo branco do cabeçalho (sem ele, usa texto "LUKTON")
-  - (opcional) cabecalho.png       -> imagem pronta do topo (substitui o cabeçalho desenhado)
-  - (opcional) rodape.png          -> imagem pronta do rodapé (substitui o rodapé desenhado)
-    Arquivos que começam com logo / cabecalho / rodape NÃO entram como foto de produto.
-
-COLUNAS DA PLANILHA (a ordem não importa; acentos e maiúsculas são ignorados)
-  codigo      (ou: sku, modelo, ref)             ex.: BMQ-KM-6511
-  codigo2     (ou: cod_fornecedor, lfj)          ex.: LFJ-3063   (aparece depois da "/")
-  montagem    (ou: montado, status, tipo)        Montado / Desmontado
-  pcs_cx      (ou: pcs/cx, pcs, qtd_caixa)       ex.: 120
-  preco       (ou: unid/cx, valor)               ex.: 12.50  (vazio -> 00.00)
-  nome_cn     (ou: nome_chines, nome_zh)         nome em chinês
-  nome_pt     (ou: nome_portugues)               opcional: se vazio, o script traduz
-  imagem      (ou: foto, arquivo_imagem)         opcional: nome do arquivo da foto
-
-LIGAÇÃO PLANILHA <-> IMAGEM
-  1) coluna "imagem", se existir; 2) arquivo com o mesmo nome do codigo (KM-6511.jpg);
-  3) arquivo cujo nome esteja contido no codigo (ou vice-versa). Sem foto, o card sai
-  com espaço em branco e o aviso aparece no relatório.
-
-USO
-  python gerar_novidades.py                       (usa ./novidades)
-  python gerar_novidades.py --pasta "D:\\novidades\\27-11"
-  python gerar_novidades.py --sem-traducao        (não chama o DeepL)
-  python gerar_novidades.py --html                (salva também o HTML, para depuração)
-
-PRÉ-REQUISITOS
-  pip install deepl python-dotenv jinja2 pillow openpyxl playwright
-  playwright install chromium
-  DEEPL_API_KEY no .env e traduzir_catalogo.py na mesma pasta deste arquivo.
-
-SAÍDA: saida_novidades/<data>/novidades.pdf  +  relatorio.csv
-"""
+"""Gera o catálogo de NOVIDADES (PDF) a partir do que estiver na pasta base."""
 import argparse
 import base64
 import csv
@@ -54,21 +11,27 @@ from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
-from jinja2 import Environment, select_autoescape
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from PIL import Image, ImageOps
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+load_dotenv(BASE_DIR / ".env")
 
 # ----------------------------------------------------------------- configuração
-PASTA_BASE_PADRAO = "novidades"
-PASTA_SAIDA = "saida_novidades"
-MEMORIA_CSV = "traducoes_pt.csv"      # mesma memória do traduzir_catalogo.py
-CARDS_POR_PAGINA = 9                  # 3 colunas x 3 linhas
-IMG_MAX_PX = 700                      # lado maior da foto no PDF (qualidade x peso)
+PASTA_BASE_PADRAO = str(BASE_DIR / "novidades")
+PASTA_SAIDA = str(BASE_DIR / "saida_novidades")
+MEMORIA_CSV = str(BASE_DIR / "traducoes_pt.csv")
+ARQUIVO_TEMPLATE = "templates/novidades_template.html"
+CARDS_POR_PAGINA = 9
+IMG_MAX_PX = 700
 IMG_QUALIDADE = 85
 
 EXT_IMAGEM = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 EXT_PLANILHA = {".xlsx", ".xlsm", ".csv"}
+EXT_FONTE = {".otf", ".ttf", ".woff", ".woff2"}
 PREFIXOS_RESERVADOS = ("logo", "cabecalho", "rodape")
 
 WHATSAPP = "(11) 96732-0023"
@@ -84,24 +47,49 @@ COR_CARD = "#e4f4c2"
 ALIASES = {
     "codigo":   {"codigo", "sku", "modelo", "ref", "referencia"},
     "codigo2":  {"codigo2", "codigo_2", "cod_fornecedor", "lfj", "codigo_lfj", "sku2"},
-    "montagem": {"montagem", "montado", "status", "tipo"},
-    "pcs_cx":   {"pcs_cx", "pcs", "qtd_caixa", "pecas_caixa", "qtd_cx"},
+    "montagem": {"montagem", "montado", "status", "tipo", "montado_desmondado"},
+    "pcs_cx":   {"pcs_cx", "pcs", "qtd_caixa", "pecas_caixa", "qtd_cx", "装箱数qty", "qty", "caixa"},
     "preco":    {"preco", "unid_cx", "valor", "preco_unid"},
-    "nome_cn":  {"nome_cn", "nome_chines", "nome_zh", "chines"},
+   "nome_cn":  {"nome_cn", "nome_chines", "nome_zh", "chines", "nome", "品名", "中文品名", "descricao"},
     "nome_pt":  {"nome_pt", "nome_portugues", "portugues"},
     "imagem":   {"imagem", "foto", "arquivo_imagem", "img"},
 }
 
+STATUS_RE = re.compile(r"(?<![A-Za-z])(Desmontado|montado)(?![A-Za-z])|散装|包好", re.I)
+SKU_FIM_RE = re.compile(r"/?\s*[A-Za-z]{1,6}\d{0,5}(?:-[A-Za-z0-9]{1,8})+\s*$")
+
 
 # ----------------------------------------------------------------- utilidades
 def chave(txt):
-    """'Unid./CX' -> 'unid_cx'; 'Código' -> 'codigo'."""
     t = unicodedata.normalize("NFKD", str(txt)).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "_", t.lower()).strip("_")
 
 
 def alnum(txt):
     return re.sub(r"[^A-Z0-9]", "", str(txt).upper())
+
+
+def limpar_nome_cn(txt):
+    t = STATUS_RE.sub(" ", str(txt or ""))
+    t = SKU_FIM_RE.sub("", t.strip())
+    t = re.sub(r"\s*/\s*$", "", re.sub(r"^\s*/\s*", "", t))
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def extrair_tokens_modelo(txt):
+    upper = str(txt).upper()
+    tokens = set()
+    for m in re.findall(r"[A-Z]{1,6}[- ]?\d{1,5}[A-Z0-9-]*", upper):
+        limpo = alnum(m)
+        if len(limpo) >= 3:
+            tokens.add(limpo)
+    for m in re.findall(r"\d{1,5}[-./]\d{1,4}", upper):
+        limpo = alnum(m)
+        if len(limpo) >= 2:
+            tokens.add(limpo)
+    for m in re.findall(r"(?<![A-Z0-9])\d{2,6}(?![A-Z0-9])", upper):
+        tokens.add(m)
+    return tokens
 
 
 def celula(v, preco=False):
@@ -112,97 +100,180 @@ def celula(v, preco=False):
             return f"{v:.2f}"
         return str(int(v)) if float(v).is_integer() else str(v)
     t = str(v).strip()
-    if preco and re.fullmatch(r"\d+,\d+", t):
-        t = t.replace(",", ".")
+    if preco:
+        t_num = t.replace("R$", "").strip()
+        if re.fullmatch(r"\d+,\d+", t_num):
+            t_num = t_num.replace(",", ".")
+        try:
+            return f"{float(t_num):.2f}"
+        except ValueError:
+            return t
     return t
 
 
-# ----------------------------------------------------------------- leitura da pasta
+# ----------------------------------------------------------------- leitura da planilha
 def localizar_planilha(pasta, explicita=None):
     if explicita:
-        return Path(explicita)
-    candidatas = [p for p in pasta.iterdir()
-                  if p.suffix.lower() in EXT_PLANILHA and not p.name.startswith("~$")]
+        caminho = Path(explicita)
+        if not caminho.is_file():
+            raise SystemExit(f"Planilha não encontrada: {caminho}")
+        return caminho
+
+    candidatas = []
+    for d in (pasta, BASE_DIR):
+        if not d.is_dir():
+            continue
+        for p in d.iterdir():
+            if p.is_file() and p.suffix.lower() in EXT_PLANILHA and not p.name.startswith("~$"):
+                candidatas.append(p)
     if not candidatas:
-        raise SystemExit(f"Nenhuma planilha (.xlsx/.csv) encontrada em {pasta}")
+        raise SystemExit(f"Nenhuma planilha (.xlsx/.xlsm/.csv) encontrada em {pasta} ou {BASE_DIR}")
     candidatas.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    if len(candidatas) > 1:
-        print(f"AVISO: {len(candidatas)} planilhas na pasta; usando a mais recente: {candidatas[0].name}")
     return candidatas[0]
 
 
 def ler_planilha(caminho):
-    """-> lista de dicts com as chaves de ALIASES (todas como texto)."""
+    imagens_embutidas = {}
     if caminho.suffix.lower() == ".csv":
         with open(caminho, newline="", encoding="utf-8-sig") as f:
             amostra = f.read(4096)
             f.seek(0)
             delim = ";" if amostra.count(";") > amostra.count(",") else ","
-            linhas = [list(r) for r in csv.reader(f, delimiter=delim)]
+            linhas_com_idx = [(idx, list(r)) for idx, r in enumerate(csv.reader(f, delimiter=delim))]
     else:
         import openpyxl
-        wb = openpyxl.load_workbook(caminho, data_only=True, read_only=True)
-        linhas = [list(r) for r in wb.active.iter_rows(values_only=True)]
+        wb = openpyxl.load_workbook(caminho, data_only=True)
+        ws = wb.active
+        linhas_com_idx = [(idx, list(r)) for idx, r in enumerate(ws.iter_rows(values_only=True))]
+        for img in getattr(ws, "_images", []):
+            try:
+                row_idx = img.anchor._from.row
+                imagens_embutidas[row_idx] = img._data()
+            except Exception:
+                pass
         wb.close()
 
-    linhas = [l for l in linhas if any(c not in (None, "") for c in l)]
-    if not linhas:
+    linhas_com_idx = [
+        (idx, l) for idx, l in linhas_com_idx
+        if any(c is not None and str(c).strip() != "" for c in l)
+    ]
+    if not linhas_com_idx:
         raise SystemExit("A planilha está vazia.")
 
-    cabecalho = [chave(c) if c is not None else "" for c in linhas[0]]
+    _, cab_raw = linhas_com_idx[0]
+    cabecalho = [chave(c) if c is not None else "" for c in cab_raw]
     colunas = {}
     for campo, nomes in ALIASES.items():
         for i, h in enumerate(cabecalho):
             if h in nomes:
                 colunas[campo] = i
                 break
+        if campo not in colunas:
+            for i, h in enumerate(cabecalho):
+                if h and any(n in h for n in nomes):
+                    colunas[campo] = i
+                    break
     if "codigo" not in colunas and "nome_cn" not in colunas and "nome_pt" not in colunas:
         raise SystemExit("Cabeçalho não reconhecido. Colunas lidas: " + ", ".join(h for h in cabecalho if h))
 
     itens = []
-    for l in linhas[1:]:
+    ordem_seq = 0
+    for row_idx, l in linhas_com_idx[1:]:
+        primeiro = str(l[0]).strip() if l and l[0] is not None else ""
+        if primeiro in ("合计", "总计") or primeiro.lower() == "total":
+            continue
         item = {}
         for campo in ALIASES:
             i = colunas.get(campo)
             bruto = l[i] if i is not None and i < len(l) else None
             item[campo] = celula(bruto, preco=(campo == "preco"))
+        item["_img_bytes"] = imagens_embutidas.get(row_idx)
         if item["codigo"] or item["nome_cn"] or item["nome_pt"]:
+            ordem_seq += 1
+            item["_ordem"] = ordem_seq
             itens.append(item)
     return itens
 
 
-# ----------------------------------------------------------------- imagens
+# ----------------------------------------------------------------- imagens e fontes
 def indexar_imagens(pasta):
-    idx = {}
-    for p in sorted(pasta.iterdir()):
-        if p.suffix.lower() in EXT_IMAGEM and not p.stem.lower().startswith(PREFIXOS_RESERVADOS):
-            idx[alnum(p.stem)] = p
-    return idx
-
-
-def achar_imagem(item, idx):
-    for cand in (item["imagem"], item["codigo"], item["codigo2"]):
-        if not cand:
+    idx_exato = {}
+    arquivos = []
+    vistos = set()
+    for d in (pasta, BASE_DIR):
+        if not d.is_dir():
             continue
-        base = Path(cand).stem if Path(cand).suffix.lower() in EXT_IMAGEM else cand
-        k = alnum(base)
-        if k and k in idx:
-            return idx[k]
-    melhor = None
-    for cand in (item["codigo"], item["codigo2"]):
+        for p in sorted(d.iterdir()):
+            if not p.is_file() or p.suffix.lower() not in EXT_IMAGEM:
+                continue
+            res = p.resolve()
+            if res in vistos:
+                continue
+            vistos.add(res)
+            if p.stem.lower().startswith(PREFIXOS_RESERVADOS):
+                continue
+            k = alnum(p.stem)
+            if k and k not in idx_exato:
+                idx_exato[k] = p
+            tokens = extrair_tokens_modelo(p.stem)
+            if k:
+                tokens.add(k)
+            arquivos.append((p, k, tokens))
+    return idx_exato, arquivos
+
+
+def achar_imagem(item, idx_exato, arquivos):
+    if item["imagem"]:
+        nome_img = item["imagem"].strip()
+        direto = idx_exato.get(alnum(Path(nome_img).stem))
+        if direto:
+            return direto, "exato"
+        for p, _, _ in arquivos:
+            if p.name.lower() == nome_img.lower() or p.stem.lower() == Path(nome_img).stem.lower():
+                return p, "exato"
+
+    for cand in (item["codigo"], item["codigo2"], item["nome_cn"]):
         c = alnum(cand)
-        if not c:
+        if c and c in idx_exato:
+            return idx_exato[c], "exato"
+
+    tokens_item = set()
+    for cand in (item["codigo"], item["codigo2"], item["nome_cn"]):
+        if cand:
+            tokens_item.update(extrair_tokens_modelo(cand))
+            c = alnum(cand)
+            if len(c) >= 3:
+                tokens_item.add(c)
+
+    melhor = None
+    for p, k_arq, tokens_arq in arquivos:
+        inter = tokens_item.intersection(tokens_arq)
+        for tk in inter:
+            if tk.isdigit() and len(tk) < 2:
+                continue
+            pontuacao = 2 if not tk.isdigit() else 1
+            candidato = (pontuacao, len(tk), p)
+            if melhor is None or candidato[:2] > melhor[:2]:
+                melhor = candidato
+
+    if melhor:
+        return melhor[2], "parcial"
+
+    for cand in (item["codigo"], item["codigo2"], item["nome_cn"]):
+        c = alnum(cand)
+        if len(c) < 5:
             continue
-        for k, p in idx.items():
-            if len(k) >= 4 and (k in c or c in k):
-                if melhor is None or len(k) > len(melhor[0]):
-                    melhor = (k, p)
-    return melhor[1] if melhor else None
+        for p, k_arq, _ in arquivos:
+            if len(k_arq) >= 5 and (c in k_arq or k_arq in c):
+                return p, "parcial"
+
+    return None, ""
 
 
-def foto_para_data_uri(caminho):
-    """Redimensiona e comprime (JPEG) para o PDF ficar leve sem perder nitidez útil."""
-    with Image.open(caminho) as im:
+def bytes_para_data_uri(fonte):
+    """Aceita Path ou bytes de imagem e converte para JPEG base64."""
+    im = Image.open(fonte) if isinstance(fonte, Path) else Image.open(io.BytesIO(fonte))
+    with im:
         im = ImageOps.exif_transpose(im)
         if im.mode in ("RGBA", "LA", "P"):
             im = im.convert("RGBA")
@@ -218,29 +289,79 @@ def foto_para_data_uri(caminho):
 
 
 def arquivo_para_data_uri(caminho):
-    mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-            ".webp": "image/webp"}.get(caminho.suffix.lower(), "image/png")
+    mime = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".bmp": "image/bmp",
+    }.get(caminho.suffix.lower(), "image/png")
     return f"data:{mime};base64," + base64.b64encode(caminho.read_bytes()).decode()
 
 
-def achar_opcional(pasta, prefixo):
-    for p in sorted(pasta.iterdir()):
-        if p.suffix.lower() in EXT_IMAGEM and p.stem.lower().startswith(prefixo):
-            return p
+def achar_asset(pasta, prefixo):
+    """Procura logo/cabecalho/rodape na pasta base, na raiz, em templates_assets e derivados."""
+    pref_limpo = chave(prefixo)
+    candidatos = [
+        pasta,
+        BASE_DIR,
+        BASE_DIR / "templates_assets",
+        BASE_DIR / "templates" / "assets",
+        BASE_DIR / "assets",
+    ]
+    for d in candidatos:
+        if not d.is_dir():
+            continue
+        for p in sorted(d.iterdir()):
+            if p.is_file() and p.suffix.lower() in EXT_IMAGEM:
+                if chave(p.stem).startswith(pref_limpo):
+                    print(f"Asset '{prefixo}' encontrado: {p}")
+                    return p
+    print(f"AVISO: asset '{prefixo}.png' não encontrado; usando topo/rodapé desenhados no HTML.")
     return None
+
+
+def localizar_fonte(pasta, termo_busca, rotulo):
+    locais = [BASE_DIR / "fonts", BASE_DIR, pasta]
+    for d in locais:
+        if not d.is_dir():
+            continue
+        for p in sorted(d.iterdir()):
+            if p.is_file() and p.suffix.lower() in EXT_FONTE and termo_busca.lower() in p.stem.lower():
+                ext = p.suffix.lower()
+                mime = {
+                    ".otf": "font/otf",
+                    ".ttf": "font/ttf",
+                    ".woff": "font/woff",
+                    ".woff2": "font/woff2",
+                }[ext]
+                fmt = {
+                    ".otf": "opentype",
+                    ".ttf": "truetype",
+                    ".woff": "woff",
+                    ".woff2": "woff2",
+                }[ext]
+                uri = f"data:{mime};base64," + base64.b64encode(p.read_bytes()).decode()
+                print(f"Fonte {rotulo} carregada: {p.name}")
+                return uri, fmt
+    return None, None
 
 
 # ----------------------------------------------------------------- tradução
 def traduzir_itens(itens, usar_deepl=True):
-    """Preenche nome_pt vazio: 1) planilha, 2) memória (SKU, depois nome_cn), 3) DeepL.
-    Define item['origem_pt'] e item['revisar']. Atualiza a memória traducoes_pt.csv."""
     try:
-        from traduzir_catalogo import (LOTE_DEEPL, gravar_memoria, ler_memoria,
-                                       precisa_revisar, traduzir_lote_deepl)
+        from traduzir_catalogo import (
+            LOTE_DEEPL,
+            gravar_memoria,
+            ler_memoria,
+            precisa_revisar,
+            traduzir_lote_deepl,
+        )
     except ImportError:
         print("AVISO: traduzir_catalogo.py não encontrado ao lado deste script; sem tradução.")
         for it in itens:
-            it["origem_pt"], it["revisar"] = ("planilha" if it["nome_pt"] else ""), ""
+            it["origem_pt"] = "planilha" if it["nome_pt"] else ""
+            it["revisar"] = ""
         return
 
     por_sku, por_nome_cn = ler_memoria(MEMORIA_CSV)
@@ -250,18 +371,33 @@ def traduzir_itens(itens, usar_deepl=True):
         if it["nome_pt"]:
             it["origem_pt"] = "planilha"
             continue
-        if not it["nome_cn"]:
-            it["origem_pt"] = ""
-            continue
-        achado = por_sku.get(it["codigo"].upper()) or por_nome_cn.get(it["nome_cn"])
-        if achado and achado.get("nome_pt"):
-            it["nome_pt"], it["origem_pt"] = achado["nome_pt"], "memória"
-            it["revisar"] = "sim" if achado.get("revisar") == "sim" else ""
-        else:
-            a_traduzir.append(it)
 
-    print(f"Nomes: {len(itens) - len(a_traduzir)} resolvidos (planilha/memória) | "
-          f"{len(a_traduzir)} para o DeepL")
+        cn_bruto = it["nome_cn"].strip()
+        cn_limpo = limpar_nome_cn(cn_bruto) or cn_bruto
+
+        achado = None
+        for sk in (it["codigo"], it["codigo2"]):
+            if sk and sk.strip().upper() in por_sku:
+                achado = por_sku[sk.strip().upper()]
+                break
+        if not achado and cn_bruto:
+            achado = por_nome_cn.get(cn_bruto) or por_nome_cn.get(cn_limpo)
+
+        if achado and achado.get("nome_pt"):
+            it["nome_pt"] = achado["nome_pt"]
+            if not it["nome_cn"] and achado.get("nome_cn"):
+                it["nome_cn"] = achado["nome_cn"]
+            it["origem_pt"] = "memória"
+            it["revisar"] = "sim" if achado.get("revisar") == "sim" else ""
+        elif cn_bruto:
+            a_traduzir.append(it)
+        else:
+            it["origem_pt"] = ""
+
+    print(
+        f"Nomes: {len(itens) - len(a_traduzir)} resolvidos (planilha/memória) | "
+        f"{len(a_traduzir)} para o DeepL"
+    )
     if not a_traduzir:
         return
 
@@ -273,23 +409,30 @@ def traduzir_itens(itens, usar_deepl=True):
             it["origem_pt"] = ""
         return
 
-    # nomes_cn repetidos na própria planilha são enviados uma única vez
-    unicos = list(dict.fromkeys(it["nome_cn"] for it in a_traduzir))
+    unicos = list(dict.fromkeys(limpar_nome_cn(it["nome_cn"]) or it["nome_cn"] for it in a_traduzir))
     resultado = {}
     for i in range(0, len(unicos), LOTE_DEEPL):
         lote = unicos[i:i + LOTE_DEEPL]
         print(f"  traduzindo {i + 1}-{i + len(lote)} de {len(unicos)}...")
         for cn, pt in zip(lote, traduzir_lote_deepl(lote, chave_api)):
-            resultado[cn] = pt
+            resultado[cn] = pt.strip()
 
     for it in a_traduzir:
-        pt = resultado[it["nome_cn"]]
-        revisar, _ = precisa_revisar(it["nome_cn"], pt)
-        it["nome_pt"], it["origem_pt"], it["revisar"] = pt, "deepl", "sim" if revisar else ""
-        if it["codigo"]:
-            por_sku[it["codigo"].upper()] = {
-                "sku": it["codigo"].upper(), "nome_cn": it["nome_cn"], "nome_pt": pt,
-                "origem": "deepl-novidades", "revisar": it["revisar"]}
+        cn_limpo = limpar_nome_cn(it["nome_cn"]) or it["nome_cn"]
+        pt = resultado.get(cn_limpo, "")
+        revisar, _ = precisa_revisar(cn_limpo, pt)
+        it["nome_pt"] = pt
+        it["origem_pt"] = "deepl"
+        it["revisar"] = "sim" if revisar else ""
+        sku = (it["codigo"] or it["codigo2"]).strip().upper()
+        chave_mem = sku or f"CN_{abs(hash(cn_limpo))}"
+        por_sku[chave_mem] = {
+            "sku": sku,
+            "nome_cn": cn_limpo,
+            "nome_pt": pt,
+            "origem": "deepl-novidades",
+            "revisar": it["revisar"],
+        }
     gravar_memoria(MEMORIA_CSV, por_sku)
 
 
@@ -305,97 +448,45 @@ def normalizar_montagem(txt):
     return "", txt.strip()
 
 
-TEMPLATE = """<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8">
-<style>
-@page { size: A4; margin: 0; }
-* { box-sizing: border-box; margin: 0; padding: 0; }
-:root { --verde: {{ cor_verde }}; --card: {{ cor_card }}; }
-html, body { font-family: "Montserrat", "Segoe UI", Arial, "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #111; }
-.pagina { width: 210mm; height: 296mm; display: flex; flex-direction: column; overflow: hidden;
-          page-break-after: always; background: #fff; }
-.pagina:last-child { page-break-after: auto; }
-
-.topo { background: var(--verde); height: 33mm; border-radius: 0 0 12mm 12mm; display: flex;
-        align-items: center; justify-content: space-between; padding: 0 12mm; }
-.topo .logo { height: 17mm; }
-.topo .logo-texto { font-size: 30pt; font-weight: 300; letter-spacing: 1.5mm; color: #fff; }
-.topo .titulo { font-size: 31pt; font-weight: 900; letter-spacing: .3mm; color: #000; }
-.img-faixa { width: 100%; display: block; }
-
-.grade { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr);
-         grid-template-rows: repeat(3, 1fr); gap: 3mm; padding: 5mm 7mm; }
-.card { background: var(--card); border-radius: 3mm; padding: 2mm; display: flex; flex-direction: column;
-        min-height: 0; overflow: hidden; }
-.foto { flex: 1; min-height: 0; background: #fff; border-radius: 1.5mm; display: flex; }
-.foto img { width: 100%; height: 100%; object-fit: contain; }
-.faixa { background: var(--verde); border-radius: 1.8mm; text-align: center; margin-top: 1.2mm;
-         padding: .9mm 1mm; font-weight: 800; font-size: 6.6pt; line-height: 1.15; }
-.faixa small { display: block; font-size: 5.4pt; font-weight: 600; }
-.faixa2 { display: flex; justify-content: space-between; font-size: 6pt; font-weight: 700; padding: .9mm 2mm; }
-.nomes { padding: 1.2mm .5mm 0; font-size: 6.4pt; line-height: 1.25; font-weight: 700; }
-.nomes .cn { font-weight: 600; }
-
-.rodape { margin-top: auto; background: var(--verde); border-radius: 10mm 10mm 0 0; height: 31mm;
-          padding: 4mm 8mm 0; text-align: center; }
-.contatos { display: flex; justify-content: space-between; align-items: center; color: #fff;
-            font-weight: 800; font-size: 9.5pt; }
-.contatos span { display: inline-flex; align-items: center; gap: 1.5mm; }
-.contatos svg { width: 6mm; height: 6mm; fill: none; stroke: #fff; stroke-width: 2; }
-.contatos .atacado { font-size: 7.5pt; line-height: 1.2; text-align: left; }
-.slogan { margin-top: 3.5mm; font-size: 10.5pt; font-weight: 600; color: #000; }
-.slogan-zh { font-size: 9pt; }
-</style></head><body>
-{% for pagina in paginas %}
-<section class="pagina">
-  {% if cabecalho_uri %}<img class="img-faixa" src="{{ cabecalho_uri }}">
-  {% else %}
-  <div class="topo">
-    {% if logo_uri %}<img class="logo" src="{{ logo_uri }}">{% else %}<div class="logo-texto">LUKTON</div>{% endif %}
-    <div class="titulo">{{ titulo }}</div>
-  </div>
-  {% endif %}
-
-  <div class="grade">
-  {% for c in pagina %}
-    <div class="card">
-      <div class="foto">{% if c.foto %}<img src="{{ c.foto }}">{% endif %}</div>
-      <div class="faixa">{{ c.codigo_exibido }}
-        {% if c.mont_pt %}<small>{% if c.mont_zh %}{{ c.mont_zh }} / {% endif %}{{ c.mont_pt }}</small>{% endif %}
-      </div>
-      <div class="faixa faixa2"><span>PCS/CX: {{ c.pcs_cx }}</span><span>Unid./CX: {{ c.preco }}</span></div>
-      <div class="nomes">
-        {% if c.nome_cn %}<div class="cn">{{ c.nome_cn }}</div>{% endif %}
-        <div>{{ c.nome_pt }}</div>
-      </div>
-    </div>
-  {% endfor %}
-  </div>
-
-  {% if rodape_uri %}<img class="img-faixa" style="margin-top:auto" src="{{ rodape_uri }}">
-  {% else %}
-  <div class="rodape">
-    <div class="contatos">
-      <span><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.5-1.2A9 9 0 1 0 12 3z"/></svg>{{ whatsapp }}</span>
-      <span><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></svg>{{ instagram }}</span>
-      <span class="atacado">{{ aviso_pt }}<br>{{ aviso_zh }}</span>
-    </div>
-    <div class="slogan">{{ slogan_pt }}<div class="slogan-zh">{{ slogan_zh }}</div></div>
-  </div>
-  {% endif %}
-</section>
-{% endfor %}
-</body></html>"""
-
-
-def montar_html(cards, logo_uri, cabecalho_uri, rodape_uri):
+def montar_html(
+    cards,
+    logo_uri,
+    cabecalho_uri,
+    rodape_uri,
+    fonte_rockorn_uri,
+    fonte_rockorn_formato,
+    fonte_herokid_uri,
+    fonte_herokid_formato,
+):
     paginas = [cards[i:i + CARDS_POR_PAGINA] for i in range(0, len(cards), CARDS_POR_PAGINA)]
-    env = Environment(autoescape=select_autoescape(["html"], default_for_string=True))
-    return env.from_string(TEMPLATE).render(
-        paginas=paginas, titulo=TITULO, logo_uri=logo_uri, cabecalho_uri=cabecalho_uri,
-        rodape_uri=rodape_uri, cor_verde=COR_VERDE, cor_card=COR_CARD, whatsapp=WHATSAPP,
-        instagram=INSTAGRAM, aviso_pt=AVISO_PT, aviso_zh=AVISO_ZH,
-        slogan_pt=SLOGAN_PT, slogan_zh=SLOGAN_ZH)
+    caminho_tpl = BASE_DIR / ARQUIVO_TEMPLATE
+    if not caminho_tpl.is_file():
+        raise SystemExit(f"Template HTML não encontrado: {caminho_tpl}")
+
+    env = Environment(
+        loader=FileSystemLoader(str(BASE_DIR)),
+        autoescape=select_autoescape(["html"], default_for_string=True),
+    )
+    template = env.get_template(ARQUIVO_TEMPLATE)
+    return template.render(
+        paginas=paginas,
+        titulo=TITULO,
+        logo_uri=logo_uri,
+        cabecalho_uri=cabecalho_uri,
+        rodape_uri=rodape_uri,
+        fonte_rockorn_uri=fonte_rockorn_uri,
+        fonte_rockorn_formato=fonte_rockorn_formato,
+        fonte_herokid_uri=fonte_herokid_uri,
+        fonte_herokid_formato=fonte_herokid_formato,
+        cor_verde=COR_VERDE,
+        cor_card=COR_CARD,
+        whatsapp=WHATSAPP,
+        instagram=INSTAGRAM,
+        aviso_pt=AVISO_PT,
+        aviso_zh=AVISO_ZH,
+        slogan_pt=SLOGAN_PT,
+        slogan_zh=SLOGAN_ZH,
+    )
 
 
 def gerar_pdf(html, caminho_pdf):
@@ -405,9 +496,13 @@ def gerar_pdf(html, caminho_pdf):
         pagina = navegador.new_page()
         pagina.set_content(html, wait_until="load")
         pagina.evaluate("document.fonts.ready.then(() => true)")
-        pagina.pdf(path=str(caminho_pdf), format="A4", print_background=True,
-                   prefer_css_page_size=True,
-                   margin={"top": "0", "right": "0", "bottom": "0", "left": "0"})
+        pagina.pdf(
+            path=str(caminho_pdf),
+            format="A4",
+            print_background=True,
+            prefer_css_page_size=True,
+            margin={"top": "0", "right": "0", "bottom": "0", "left": "0"},
+        )
         navegador.close()
 
 
@@ -427,23 +522,35 @@ def main():
 
     planilha = localizar_planilha(pasta, a.planilha)
     itens = ler_planilha(planilha)
-    idx = indexar_imagens(pasta)
-    print(f"Planilha: {planilha.name} | {len(itens)} produtos | {len(idx)} imagens na pasta")
+    idx_exato, arquivos = indexar_imagens(pasta)
+    print(f"Planilha: {planilha.name} | {len(itens)} produtos | {len(arquivos)} imagens encontradas")
 
     traduzir_itens(itens, usar_deepl=not a.sem_traducao)
 
     cards, relatorio = [], []
     for it in itens:
+        ordem = it["_ordem"]
         avisos = []
-        foto_path = achar_imagem(it, idx)
+        foto_path, tipo_match = achar_imagem(it, idx_exato, arquivos)
         foto = None
+        origem_img = ""
         if foto_path:
+            origem_img = foto_path.name
+            if tipo_match == "parcial":
+                avisos.append("imagem por correspondência parcial (conferir)")
             try:
-                foto = foto_para_data_uri(foto_path)
-            except Exception as e:  # imagem corrompida não derruba o catálogo inteiro
+                foto = bytes_para_data_uri(foto_path)
+            except Exception as e:
                 avisos.append(f"erro ao abrir imagem: {e}")
+        elif it.get("_img_bytes"):
+            origem_img = "(embutida na planilha)"
+            try:
+                foto = bytes_para_data_uri(it["_img_bytes"])
+            except Exception as e:
+                avisos.append(f"erro ao extrair imagem da planilha: {e}")
         else:
             avisos.append("sem imagem")
+
         if not it["nome_pt"]:
             avisos.append("sem nome em português")
         if it["revisar"]:
@@ -456,21 +563,41 @@ def main():
         mont_zh, mont_pt = normalizar_montagem(it["montagem"])
         codigo_exibido = " / ".join(c for c in (it["codigo"], it["codigo2"]) if c)
         cards.append({
-            "foto": foto, "codigo_exibido": codigo_exibido, "mont_zh": mont_zh, "mont_pt": mont_pt,
-            "pcs_cx": it["pcs_cx"] or "-", "preco": it["preco"],
-            "nome_cn": it["nome_cn"], "nome_pt": it["nome_pt"],
+            "ordem": ordem,
+            "foto": foto,
+            "codigo_exibido": codigo_exibido,
+            "mont_zh": mont_zh,
+            "mont_pt": mont_pt,
+            "pcs_cx": it["pcs_cx"] or "-",
+            "preco": it["preco"],
+            "nome_cn": it["nome_cn"],
+            "nome_pt": it["nome_pt"],
         })
-        relatorio.append([it["codigo"], foto_path.name if foto_path else "", it["nome_cn"],
-                          it["nome_pt"], it.get("origem_pt", ""), "; ".join(avisos)])
+        relatorio.append([
+            ordem,
+            it["codigo"],
+            origem_img,
+            it["nome_cn"],
+            it["nome_pt"],
+            it.get("origem_pt", ""),
+            "; ".join(avisos),
+        ])
 
-    logo = achar_opcional(pasta, "logo")
-    cab = achar_opcional(pasta, "cabecalho")
-    rod = achar_opcional(pasta, "rodape")
+    logo = achar_asset(pasta, "logo")
+    cab = achar_asset(pasta, "cabecalho")
+    rod = achar_asset(pasta, "rodape")
+    fonte_rockorn_uri, fonte_rockorn_fmt = localizar_fonte(pasta, "rockorn", "Rockorn")
+    fonte_herokid_uri, fonte_herokid_fmt = localizar_fonte(pasta, "herokid", "Herokid")
+
     html = montar_html(
         cards,
         arquivo_para_data_uri(logo) if logo else None,
         arquivo_para_data_uri(cab) if cab else None,
         arquivo_para_data_uri(rod) if rod else None,
+        fonte_rockorn_uri,
+        fonte_rockorn_fmt,
+        fonte_herokid_uri,
+        fonte_herokid_fmt,
     )
 
     destino = Path(a.saida) / datetime.now().strftime("%Y-%m-%d_%H%M%S")
@@ -482,11 +609,11 @@ def main():
 
     with open(destino / "relatorio.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
-        w.writerow(["codigo", "imagem_usada", "nome_cn", "nome_pt", "origem_pt", "avisos"])
+        w.writerow(["ordem", "codigo", "imagem_usada", "nome_cn", "nome_pt", "origem_pt", "avisos"])
         w.writerows(relatorio)
 
-    com_aviso = sum(1 for r in relatorio if r[5])
-    paginas = -(-len(cards) // CARDS_POR_PAGINA)
+    com_aviso = sum(1 for r in relatorio if r[6])
+    paginas = -(-len(cards) // CARDS_POR_PAGINA) if cards else 0
     print(f"\nPDF gerado: {pdf} ({len(cards)} produtos em {paginas} página(s))")
     print(f"Produtos com aviso: {com_aviso} -> veja {destino / 'relatorio.csv'}")
 

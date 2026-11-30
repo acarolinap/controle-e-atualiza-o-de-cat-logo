@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    @font-face {
+      font-family: "Rockorn";
+      src: url("{{ fonte_rockorn_uri or '' }}") format("{{ fonte_rockorn_formato or 'opentype' }}");
+      font-weight: normal;
+      font-style: normal;
+    }
+
+    /* Herokid SemiBold Wide (contatos) */
+    @font-face {
+      font-family: "Herokid";
+      src: url("{{ fonte_herokid_uri or '' }}") format("{{ fonte_herokid_formato or 'opentype' }}");
+      font-weight: 600;
+      font-style: normal;
+    }
+
+    /* Herokid Regular Wide (código, PCS/CX, slogan).
+       Sem a variável fonte_herokid_regular_uri, reaproveita o arquivo SemiBold (nada quebra). */
+    @font-face {
+      font-family: "Herokid";
+      src: url("{{ fonte_herokid_regular_uri or fonte_herokid_uri or '' }}") format("{{ fonte_herokid_regular_formato or fonte_herokid_formato or 'opentype' }}");
+      font-weight: 400;
+      font-style: normal;
+    }
+
+    /* Etna Regular (nomes em português no layout original) */
+    @font-face {
+      font-family: "Etna";
+      src: local("Etna"), local("Etna-Regular"),
+           url("{{ fonte_etna_uri or '' }}") format("{{ fonte_etna_formato or 'opentype' }}");
+      font-weight: normal;
+      font-style: normal;
+    }
+
+    :root {
+      --verde: {{ cor_verde }};   /* no PDF de exemplo: #9fda05 */
+      --card: {{ cor_card }};     /* no PDF de exemplo: #e6f5c0 */
+      --texto: #111111;
+      --branco: #ffffff;
+
+      /* ===== MEDIDAS EXTRAÍDAS DO pdf_exemplo.pdf (A4 = 210 x 297 mm) ===== */
+      --topo-h: 37.6mm;          /* altura do cabeçalho verde */
+      --topo-raio: 10mm;         /* arredondamento inferior do cabeçalho */
+      --rodape-h: 37.4mm;        /* altura do rodapé verde */
+      --rodape-raio: 8mm;        /* arredondamento superior do rodapé */
+
+      --grade-lados: 12mm;       /* margem esquerda/direita da grade */
+      --grade-topo: 2mm;         /* respiro entre cabeçalho e 1ª linha de cards */
+      --grade-base: 2.2mm;       /* respiro entre última linha de cards e rodapé */
+      --gap-col: 2.5mm;          /* espaço entre colunas */
+      --gap-lin: 1.8mm;          /* espaço entre linhas */
+      --card-raio: 3.5mm;
+      --card-pad-x: 2mm;         /* recuo lateral interno do card (foto e barra) */
+      --card-pad-topo: 1mm;
+
+      --barra-h: 6.4mm;          /* barra verde PCS/CX | Unid./CX com folga vertical */
+      --barra-raio: 1.7mm;
+      --nomes-h: 13.5mm;         /* área dos nomes (fixa: ancora a barra na mesma altura em todos os cards) */
+
+      /* ESCALA DAS FONTES DOS CARDS (código, PCS/CX, nomes). 1 = tamanho medido no PDF de exemplo.
+         Aumentar/diminuir aqui de 0.05 em 0.05 (ex.: 1.15, 1.25) até ficar do tamanho desejado. */
+      --escala-cards: 1.2;
+
+      /* tamanhos de fonte (pt) */
+      --fs-codigo: calc(8.4pt * var(--escala-cards));
+      --fs-barra: calc(7.4pt * var(--escala-cards));
+      --fs-nome: calc(8.6pt * var(--escala-cards));
+      --fs-contato: 12.8pt;
+      --fs-atacado: 11.9pt;
+      --fs-slogan: 16.4pt;
+      --fs-titulo: 35.8pt;
+    }
+
+    html, body {
+      width: 210mm;
+      font-family: "Herokid", Arial, "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      color: var(--texto);
+      background: #ffffff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .pagina {
+      width: 210mm;
+      height: 297mm;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      page-break-after: always;
+      background: #ffffff;
+    }
+    .pagina:last-child { page-break-after: auto; }
+
+    /* ---------------- CABEÇALHO ---------------- */
+    .topo {
+      background: var(--verde);
+      height: var(--topo-h);
+      border-radius: 0 0 var(--topo-raio) var(--topo-raio);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2.2mm 8.1mm 0 16mm;
+      flex: 0 0 auto;
+    }
+    .topo .logo { height: 14.1mm; width: auto; object-fit: contain; }
+    .topo .logo-texto {
+      font-family: "Rockorn", Arial, sans-serif;
+      font-size: var(--fs-titulo);
+      font-weight: normal;
+      color: var(--branco);
+      line-height: 1;
+    }
+    .topo .titulo {
+      font-family: "Rockorn", Arial, sans-serif;
+      font-size: var(--fs-titulo);
+      font-weight: normal;
+      color: var(--texto);
+      line-height: 1;
+    }
+
+    /* cabecalho.png / rodape.png prontos: ocupam a largura total e MANTÊM a proporção original */
+    .img-faixa {
+      width: 210mm;
+      height: auto;
+      display: block;
+      flex: 0 0 auto;
+    }
+    .img-rodape { margin-top: auto; }
+
+    /* ---------------- GRADE 3 x 3 ---------------- */
+    .grade {
+      flex: 1 1 0;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: repeat(3, minmax(0, 1fr));
+      column-gap: var(--gap-col);
+      row-gap: var(--gap-lin);
+      padding: var(--grade-topo) var(--grade-lados) var(--grade-base);
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--card-raio);
+      padding: var(--card-pad-topo) var(--card-pad-x) 0.8mm;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* A foto não tem caixa branca própria: a imagem (fundo branco) fica direto sobre o verde do card */
+    .foto {
+      flex: 1 1 0;
+      min-height: 0;
+      margin-bottom: 1.5mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .foto img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    /* Código: texto simples, centralizado, SEM barra verde (como no exemplo) */
+    .codigo {
+      flex: 0 0 auto;
+      margin-bottom: 1.5mm;
+      text-align: center;
+      font-family: "Etna", "Montserrat", "Segoe UI", Arial, "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      font-weight: 700;
+      font-size: var(--fs-codigo);
+      line-height: 1.1;
+      color: var(--texto);
+    }
+    .codigo small {
+      display: block;
+      font-size: calc(6.8pt * var(--escala-cards));
+      line-height: 1.1;
+      font-weight: 600;
+      margin-top: 0.2mm;
+    }
+
+    .faixa {
+      background: var(--verde);
+      border-radius: var(--barra-raio);
+      color: var(--texto);
+      flex: 0 0 auto;
+    }
+    .faixa2 {
+      background: var(--verde);
+      border-radius: var(--barra-raio);
+      height: var(--barra-h);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: "Etna", "Montserrat", "Segoe UI", Arial, sans-serif;
+      font-weight: 700;
+      font-size: var(--fs-barra);
+      line-height: 1;
+      padding: 0 2.2mm;
+      margin-top: 0.6mm;
+    }
+
+    .nomes {
+      flex: 0 0 var(--nomes-h);
+      height: var(--nomes-h);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0.6mm 1.2mm 0.4mm;
+      font-family: "Etna", "Montserrat", "Segoe UI", Arial, "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      font-size: var(--fs-nome);
+      line-height: 1.15;
+      font-weight: 600;
+      color: var(--texto);
+    }
+    .nomes .cn {
+      font-family: "Noto Sans SC", "Microsoft YaHei", "Etna", sans-serif;
+      font-size: calc(8.0pt * var(--escala-cards));
+      line-height: 1.18;
+      font-weight: 600;
+    }
+
+    /* ---------------- RODAPÉ ---------------- */
+    .rodape {
+      margin-top: auto;
+      background: var(--verde);
+      border-radius: var(--rodape-raio) var(--rodape-raio) 0 0;
+      height: var(--rodape-h);
+      padding: 4.4mm 12.5mm 0 9.2mm;
+      text-align: center;
+      flex: 0 0 auto;
+    }
+
+    .contatos {
+      height: 7.6mm;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: "Herokid", Arial, sans-serif;
+      color: var(--branco);
+      font-weight: 600;
+      font-size: var(--fs-contato);
+      line-height: 1;
+    }
+
+    .contatos span {
+      display: inline-flex;
+      align-items: center;
+      gap: 1.5mm;
+    }
+
+    .contatos svg {
+      width: 7mm;
+      height: 7mm;
+      fill: none;
+      stroke: var(--branco);
+      stroke-width: 2;
+      flex-shrink: 0;
+    }
+
+    .contatos .atacado {
+      font-family: "Herokid", Arial, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      font-size: var(--fs-atacado);
+      font-weight: 600;
+      line-height: 3.7mm;
+      text-align: left;
+      color: var(--branco);
+    }
+
+    .slogan {
+      margin-top: 5.5mm;
+      font-family: "Herokid", Arial, sans-serif;
+      font-size: var(--fs-slogan);
+      font-weight: 400;
+      line-height: 6.1mm;
+      color: var(--texto);
+      white-space: nowrap;
+    }
+
+    .slogan-zh {
+      font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      font-size: var(--fs-slogan);
+      font-weight: 400;
+      line-height: 6.1mm;
+      color: var(--texto);
+    }
+  </style>
+</head>
+<body>
+{% for pagina in paginas %}
+  <section class="pagina">
+    {% if cabecalho_uri %}
+      <img class="img-faixa img-topo" src="{{ cabecalho_uri }}" alt="Cabeçalho">
+    {% else %}
+      <div class="topo">
+        {% if logo_uri %}
+          <img class="logo" src="{{ logo_uri }}" alt="LUKTON">
+        {% else %}
+          <div class="logo-texto">LUKTON</div>
+        {% endif %}
+        <div class="titulo">{{ titulo }}</div>
+      </div>
+    {% endif %}
+
+    <div class="grade">
+      {% for c in pagina %}
+        <div class="card">
+          <div class="foto">
+            {% if c.foto %}<img src="{{ c.foto }}" alt="{{ c.codigo_exibido }}">{% endif %}
+          </div>
+          <div class="codigo">
+            {{ c.codigo_exibido }}
+            {% if c.mont_pt %}
+              <small>{% if c.mont_zh %}{{ c.mont_zh }}/{% endif %}{{ c.mont_pt }}</small>
+            {% endif %}
+          </div>
+          <div class="faixa faixa2">
+            <span>PCS/CX: {{ c.pcs_cx }}</span>
+            <span>Unid./CX: {{ c.preco }}</span>
+          </div>
+          <div class="nomes">
+            {% if c.nome_cn %}<div class="cn">{{ c.nome_cn }}</div>{% endif %}
+            <div>{{ c.nome_pt }}</div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if rodape_uri %}
+      <img class="img-faixa img-rodape" src="{{ rodape_uri }}" alt="Rodapé">
+    {% else %}
+      <div class="rodape">
+        <div class="contatos">
+          <span>{{ whatsapp }}</span>
+          <span>{{ instagram }}</span>
+          <div class="atacado">{{ aviso_pt }}<br>{{ aviso_zh }}</div>
+        </div>
+        <div class="slogan">{{ slogan_pt }}</div>
+        <div class="slogan-zh">{{ slogan_zh }}</div>
+      </div>
+    {% endif %}
+  </section>
+{% endfor %}
+</body>
+</html>
