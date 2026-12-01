@@ -242,19 +242,33 @@ def relatar_lacunas(produtos):
 
 
 def em_paginas(produtos, por_pagina=CARDS_POR_PAGINA):
-    """Uma página brasileira por página de origem (espelho do original), na mesma ordem."""
-    paginas = []
-    atual = None
+    """Compacta cards sem buracos por seção, mantendo a ordem e até `por_pagina` por página."""
+    grupos = []
+    grupo_atual = None
+
     for p in produtos:
-        if atual is None or p["pagina"] != atual["pagina"]:
-            atual = {"pagina": p["pagina"], "produtos": [], "secao": p["secao"],
-                     "titulo": TITULOS.get(p["secao"])}
-            paginas.append(atual)
-        atual["produtos"].append(p)
-    saida = []                         # segurança: página com mais de 9 cards vira duas
-    for pg in paginas:
-        for i in range(0, len(pg["produtos"]), por_pagina):
-            saida.append({**pg, "produtos": pg["produtos"][i:i + por_pagina]})
+        secao = p.get("secao")
+        if grupo_atual is None or secao != grupo_atual["secao"]:
+            grupo_atual = {
+                "secao": secao,
+                "titulo": TITULOS.get(secao),
+                "produtos": [],
+            }
+            grupos.append(grupo_atual)
+        grupo_atual["produtos"].append(p)
+
+    saida = []
+    num_pagina = 1
+    for grp in grupos:
+        itens = grp["produtos"]
+        for i in range(0, len(itens), por_pagina):
+            saida.append({
+                "pagina": num_pagina,
+                "secao": grp["secao"],
+                "titulo": grp["titulo"],
+                "produtos": itens[i:i + por_pagina],
+            })
+            num_pagina += 1
     return saida
 
 

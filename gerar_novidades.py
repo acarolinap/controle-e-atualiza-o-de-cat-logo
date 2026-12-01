@@ -2,6 +2,7 @@
 import argparse
 import base64
 import csv
+import hashlib
 import io
 import os
 import re
@@ -50,7 +51,7 @@ ALIASES = {
     "montagem": {"montagem", "montado", "status", "tipo", "montado_desmondado"},
     "pcs_cx":   {"pcs_cx", "pcs", "qtd_caixa", "pecas_caixa", "qtd_cx", "装箱数qty", "qty", "caixa"},
     "preco":    {"preco", "unid_cx", "valor", "preco_unid"},
-   "nome_cn":  {"nome_cn", "nome_chines", "nome_zh", "chines", "nome", "品名", "中文品名", "descricao"},
+    "nome_cn":  {"nome_cn", "nome_chines", "nome_zh", "chines", "nome", "品名", "中文品名", "descricao"},
     "nome_pt":  {"nome_pt", "nome_portugues", "portugues"},
     "imagem":   {"imagem", "foto", "arquivo_imagem", "img"},
 }
@@ -119,15 +120,15 @@ def localizar_planilha(pasta, explicita=None):
             raise SystemExit(f"Planilha não encontrada: {caminho}")
         return caminho
 
-    candidatas = []
-    for d in (pasta, BASE_DIR):
-        if not d.is_dir():
-            continue
-        for p in d.iterdir():
-            if p.is_file() and p.suffix.lower() in EXT_PLANILHA and not p.name.startswith("~$"):
-                candidatas.append(p)
+    if not pasta.is_dir():
+        raise SystemExit(f"Pasta não encontrada: {pasta.resolve()}")
+
+    candidatas = [
+        p for p in pasta.iterdir()
+        if p.is_file() and p.suffix.lower() in EXT_PLANILHA and not p.name.startswith("~$")
+    ]
     if not candidatas:
-        raise SystemExit(f"Nenhuma planilha (.xlsx/.xlsm/.csv) encontrada em {pasta} ou {BASE_DIR}")
+        raise SystemExit(f"Nenhuma planilha (.xlsx/.xlsm/.csv) encontrada em {pasta}")
     candidatas.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     return candidatas[0]
 
@@ -147,8 +148,11 @@ def ler_planilha(caminho):
         linhas_com_idx = [(idx, list(r)) for idx, r in enumerate(ws.iter_rows(values_only=True))]
         for img in getattr(ws, "_images", []):
             try:
-                row_idx = img.anchor._from.row
-                imagens_embutidas[row_idx] = img._data()
+                anchor = img.anchor
+                if hasattr(anchor, "_from"):
+                    row_idx = int(anchor._from.row)
+                    if row_idx not in imagens_embutidas:
+                        imagens_embutidas[row_idx] = img._data()
             except Exception:
                 pass
         wb.close()
@@ -187,7 +191,12 @@ def ler_planilha(caminho):
             i = colunas.get(campo)
             bruto = l[i] if i is not None and i < len(l) else None
             item[campo] = celula(bruto, preco=(campo == "preco"))
-        item["_img_bytes"] = imagens_embutidas.get(row_idx)
+        img_bytes = (
+            imagens_embutidas.get(row_idx)
+            or imagens_embutidas.get(row_idx - 1)
+            or imagens_embutidas.get(row_idx + 1)
+        )
+        item["_img_bytes"] = img_bytes
         if item["codigo"] or item["nome_cn"] or item["nome_pt"]:
             ordem_seq += 1
             item["_ordem"] = ordem_seq
@@ -197,75 +206,40 @@ def ler_planilha(caminho):
 
 # ----------------------------------------------------------------- imagens e fontes
 def indexar_imagens(pasta):
+    """Indexa apenas as imagens dentro da pasta informada."""
     idx_exato = {}
     arquivos = []
-    vistos = set()
-    for d in (pasta, BASE_DIR):
-        if not d.is_dir():
+    if not pasta.is_dir():
+        return idx_exato, arquivos
+
+    for p in sorted(pasta.iterdir()):
+        if not p.is_file() or p.suffix.lower() not in EXT_IMAGEM:
             continue
-        for p in sorted(d.iterdir()):
-            if not p.is_file() or p.suffix.lower() not in EXT_IMAGEM:
-                continue
-            res = p.resolve()
-            if res in vistos:
-                continue
-            vistos.add(res)
-            if p.stem.lower().startswith(PREFIXOS_RESERVADOS):
-                continue
-            k = alnum(p.stem)
-            if k and k not in idx_exato:
-                idx_exato[k] = p
-            tokens = extrair_tokens_modelo(p.stem)
-            if k:
-                tokens.add(k)
-            arquivos.append((p, k, tokens))
+        if p.stem.lower().startswith(PREFIXOS_RESERVADOS):
+            continue
+        k = alnum(p.stem)
+        if k and k not in idx_exato:
+            idx_exato[k] = p
+        arquivos.append((p, k, set()))
     return idx_exato, arquivos
 
 
 def achar_imagem(item, idx_exato, arquivos):
-    if item["imagem"]:
-        nome_img = item["imagem"].strip()
+    """Busca somente correspondência exata pelo campo imagem ou código do item."""
+    if item.get("imagem"):
+        nome_img = Path(item["imagem"].strip()).name
         direto = idx_exato.get(alnum(Path(nome_img).stem))
         if direto:
             return direto, "exato"
         for p, _, _ in arquivos:
             if p.name.lower() == nome_img.lower() or p.stem.lower() == Path(nome_img).stem.lower():
                 return p, "exato"
+        return None, ""
 
-    for cand in (item["codigo"], item["codigo2"], item["nome_cn"]):
+    for cand in (item.get("codigo"), item.get("codigo2")):
         c = alnum(cand)
         if c and c in idx_exato:
             return idx_exato[c], "exato"
-
-    tokens_item = set()
-    for cand in (item["codigo"], item["codigo2"], item["nome_cn"]):
-        if cand:
-            tokens_item.update(extrair_tokens_modelo(cand))
-            c = alnum(cand)
-            if len(c) >= 3:
-                tokens_item.add(c)
-
-    melhor = None
-    for p, k_arq, tokens_arq in arquivos:
-        inter = tokens_item.intersection(tokens_arq)
-        for tk in inter:
-            if tk.isdigit() and len(tk) < 2:
-                continue
-            pontuacao = 2 if not tk.isdigit() else 1
-            candidato = (pontuacao, len(tk), p)
-            if melhor is None or candidato[:2] > melhor[:2]:
-                melhor = candidato
-
-    if melhor:
-        return melhor[2], "parcial"
-
-    for cand in (item["codigo"], item["codigo2"], item["nome_cn"]):
-        c = alnum(cand)
-        if len(c) < 5:
-            continue
-        for p, k_arq, _ in arquivos:
-            if len(k_arq) >= 5 and (c in k_arq or k_arq in c):
-                return p, "parcial"
 
     return None, ""
 
@@ -561,31 +535,37 @@ def main():
     traduzir_itens(itens, usar_deepl=not a.sem_traducao)
 
     cards, relatorio = [], []
+    imagens_embutidas_usadas = set()
+
     for it in itens:
         ordem = it["_ordem"]
         avisos = []
         foto = None
         origem_img = ""
 
-        if it.get("_img_bytes"):
-            origem_img = "(embutida na planilha)"
-            try:
-                foto = bytes_para_data_uri(it["_img_bytes"])
-            except Exception as e:
-                avisos.append(f"erro ao extrair imagem da planilha: {e}")
+        foto_path, _ = achar_imagem(it, idx_exato, arquivos)
 
-        if not foto:
-            foto_path, tipo_match = achar_imagem(it, idx_exato, arquivos)
-            if foto_path:
-                origem_img = foto_path.name
-                if tipo_match == "parcial":
-                    avisos.append("imagem por correspondência parcial (conferir)")
+        if foto_path:
+            origem_img = foto_path.name
+            try:
+                foto = bytes_para_data_uri(foto_path)
+            except Exception as e:
+                avisos.append(f"erro ao abrir imagem: {e}")
+
+        if not foto and it.get("_img_bytes"):
+            h_img = hashlib.md5(it["_img_bytes"]).hexdigest()
+            if h_img not in imagens_embutidas_usadas:
+                imagens_embutidas_usadas.add(h_img)
+                origem_img = "(embutida na planilha)"
                 try:
-                    foto = bytes_para_data_uri(foto_path)
+                    foto = bytes_para_data_uri(it["_img_bytes"])
                 except Exception as e:
-                    avisos.append(f"erro ao abrir imagem: {e}")
-            elif not origem_img:
-                avisos.append("sem imagem")
+                    avisos.append(f"erro ao extrair imagem da planilha: {e}")
+            else:
+                avisos.append("imagem embutida repetida ignorada")
+
+        if not foto and not avisos:
+            avisos.append("sem imagem")
 
         if not it["nome_pt"]:
             avisos.append("sem nome em português")
