@@ -19,7 +19,8 @@ from pathlib import Path
 
 # --- comuns
 SKU_RE = re.compile(r"^[A-Z]{1,5}-\d{1,5}[A-Z]?$")             # palavra isolada
-SKU_SOLTO_RE = re.compile(r"[A-Za-z]{1,5}\d{0,5}(?:-[A-Za-z0-9]{1,6})+")   # dentro de uma linha
+SKU_SOLTO_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{1,5}\d{0,5}(?:-[A-Za-z0-9]{1,6})+(?![A-Za-z0-9])")   # dentro de uma linha
+VOLTAGEM_RE = re.compile(r"^V-\d+V$", re.I)
 PRECO_RE = re.compile(r"^\d{1,4},\d{2}$")
 CJK_RE = re.compile(r"[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]")
 TOL_DUP = 1.5      # pt: tolerância p/ considerar caractere "sombra"
@@ -282,9 +283,11 @@ def cards_geral(palavras, imgs, dims):
 
 
 def achar_skus(texto):
-    """SKUs dentro de um texto: precisam ter hífen e pelo menos um dígito
-    (descarta 'USB-C', 'type-c')."""
-    return [m for m in SKU_SOLTO_RE.finditer(texto) if any(c.isdigit() for c in m.group(0))]
+    """SKUs dentro de um texto: precisam ter hífen e pelo menos um dígito"""
+    return [
+        m for m in SKU_SOLTO_RE.finditer(texto)
+        if any(c.isdigit() for c in m.group(0)) and not VOLTAGEM_RE.match(m.group(0))
+    ]
 
 
 def _num_pcs(bruto):

@@ -242,31 +242,29 @@ def relatar_lacunas(produtos):
 
 
 def em_paginas(produtos, por_pagina=CARDS_POR_PAGINA):
-    """Compacta cards sem buracos por seção, mantendo a ordem e até `por_pagina` por página."""
-    grupos = []
-    grupo_atual = None
+    """Copia a ordem exata dos produtos vindos do banco (já ordenados por pagina, posicao)."""
+    ordem_paginas = []
+    por_pag = {}
 
     for p in produtos:
-        secao = p.get("secao")
-        if grupo_atual is None or secao != grupo_atual["secao"]:
-            grupo_atual = {
-                "secao": secao,
-                "titulo": TITULOS.get(secao),
-                "produtos": [],
-            }
-            grupos.append(grupo_atual)
-        grupo_atual["produtos"].append(p)
+        pg = p["pagina"]
+        if pg not in por_pag:
+            por_pag[pg] = []
+            ordem_paginas.append(pg)
+        por_pag[pg].append(p)
 
     saida = []
     num_pagina = 1
-    for grp in grupos:
-        itens = grp["produtos"]
+    for pg in ordem_paginas:
+        itens = por_pag[pg]
+        secao = next((it.get("secao") for it in itens if it.get("secao")), None)
         for i in range(0, len(itens), por_pagina):
+            bloco = itens[i:i + por_pagina]
             saida.append({
                 "pagina": num_pagina,
-                "secao": grp["secao"],
-                "titulo": grp["titulo"],
-                "produtos": itens[i:i + por_pagina],
+                "secao": secao,
+                "titulo": TITULOS.get(secao),
+                "produtos": bloco,
             })
             num_pagina += 1
     return saida
