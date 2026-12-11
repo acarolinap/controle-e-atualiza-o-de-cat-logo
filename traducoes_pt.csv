@@ -1,18 +1,31 @@
 ﻿sku;nome_cn;nome_pt;origem;revisar
 AMQ-661;黄金棒按摩仪;Massageador com haste de ouro;deepl-novidades;sim
+AMQ-663;按摩梳 1400毫安 TPC口;Pente de massagem 1.400 mA, entrada TPC;deepl-novidades;
 AMQ-664;颈椎按摩器 1200毫安 TPC口;Massageador cervical 1.200 mA, entrada TPC;deepl-novidades;
 AMQ-665;护膝按摩枕 ABS+PP D2000/TPC口;Almofada de massagem para joelhos ABS+PP D2000/TPC;deepl-novidades;
+BB-1801;旅行收纳袋三层;Bolsa de viagem com três compartimentos;deepl-novidades;
+BB-1802;鞋包;Sapatos e bolsas;deepl-novidades;sim
+BB-1803;鞋包;Sapatos e bolsas;deepl-novidades;sim
+BB-1804;户外运动防水腰包;Bolsa de cintura impermeável para esportes ao ar livre;deepl-novidades;
+BB-1805;手机臂包;Bolsa de braço para celular;deepl-novidades;
 BB-1806;腰包 涤纶;Bolsa de cintura de poliéster;deepl-novidades;
 BB-1807;运动休闲腰包 尼龙;Bolsa de cintura esportiva e casual de nylon;deepl-novidades;sim
 BB-1808;运动腰包 涤纶;Bolsa de cintura esportiva de poliéster;deepl-novidades;
 BL-379;手动磨毛器;Lixadeira manual;deepl-novidades;sim
+BL-427;刮毛器 手动亮灯款;Ralador manual com luz;deepl-novidades;sim
 CB-063;转换插头;Adaptador de tomada;deepl-novidades;sim
 CB-090;全球转换插;Adaptador universal;deepl-novidades;sim
 CDQ-055;电源适配器5V2A;Adaptador de energia 5 V 2 A;deepl-novidades;sim
 CDQ-056;电源适配器12V3A;Adaptador de energia 12 V 3 A;deepl-novidades;sim
 CDQ-057;电源适配器9V3A;Adaptador de energia 9 V 3 A;deepl-novidades;sim
 CF-120;打蒜器 250ML500毫安 V8充电口;Espremedor de alho 250 ml, 500 mA, entrada de carregamento V8;deepl-novidades;
+CF-121;打蒜器 250ML;Espremedor de alho 250 ml;deepl-novidades;sim
+CF-125;打蒜器 250ML 600毫安;Espremedor de alho 250 ml 600 mA;deepl-novidades;sim
+CF-136;点火器铁管;Tubo de ferro do acendedor;deepl-novidades;sim
+CF-160;烧烤刀叉木柄2件套;Conjunto de 2 peças de garfo e faca para churrasco com cabo de madeira;deepl-novidades;
+CF-161;烧烤九件套;Conjunto de nove peças para churrasco;deepl-novidades;
 CF-162;削皮刀 橡胶木手柄;Faca para descascar com cabo de madeira de borracha;deepl-novidades;sim
+CF-163;香菜剪刀;Tesoura para coentro;deepl-novidades;sim
 CF-164;香菜剪 2CR13金属 外箱货号请修改;Tesoura para coentro, metal 2CR13. Por favor, altere o código do produto na caixa externa;deepl-novidades;
 D-1312;AY82补光灯 7W 三色温+RGB 800毫安 TPC口;Lâmpada de iluminação complementar AY82, 7 W, três temperaturas de cor + RGB, 800 mA, conector TPC;deepl-novidades;
 D-1318;名称：小台灯/充电款 材质:塑料 500mah TPC口;Nome: Luminária de mesa pequena / recarregável Material: plástico 500 mAh, entrada TPC;deepl-novidades;
@@ -24,20 +37,37 @@ DQ-249;充电宝;Carregador portátil;deepl-novidades;
 DQ-270;应急电源-6000智能夹;Fonte de alimentação de emergência - Pinça inteligente 6000;deepl-novidades;
 DQ-272;手腕式血压计;Esfigmomanômetro de pulso;deepl-novidades;
 DQ-273;电瓶充电器;Carregador de bateria;deepl-novidades;sim
+DSZJ-800;电视支架 纯铁电熔磨砂黑;Suporte para TV em ferro maciço com acabamento preto fosco fundido;deepl-novidades;
 DT-60;手电筒（白光） 110-220V 1500毫安;Lanterna (luz branca) 110-220 V 1.500 mA;deepl-novidades;
 DT-61;手电筒 P50灯（白光） 全铝合金/头伸缩+可拆卸 1500毫安 TPC口;Lanterna P50 (luz branca) – Toda em liga de alumínio / Cabeça telescópica + removível – 1.500 mA – Entrada TPC;deepl-novidades;
+DYJ-226;Mini打印机 TPC口 1200毫安 带APP;Mini impressora com porta TPC, 1.200 mA, com aplicativo;deepl-novidades;
 DYX-037;八字尾电源线(粗)1.5M;Cabo de alimentação com conector em forma de “8” (grosso) de 1,5 m;deepl-novidades;
 DYX-040;充电线;cabo de carregamento;deepl-novidades;sim
 GJ-3515;喷漆枪 2电机 110V-220V 1300毫安;Pistola de pintura com 2 motores, 110 V-220 V, 1.300 mA;deepl-novidades;
+GJ-3525;多功能剥线钳;Alicate multifuncional para descascar fios;deepl-novidades;sim
+GJ-3527;吊顶钉枪 小盒;Pistola de pregos para forro – Caixa pequena;deepl-novidades;
+GJ-3531;6PC绝缘电笔;Conjunto de 6 testadores elétricos isolados;deepl-novidades;
+GJ-3538;大力钳 插卡款;Alicate de força – modelo com encaixe para cartão;deepl-novidades;
 GJ-3539;电钻12V/标21V待定 3节电池1200毫安 工具配件24个+2块电池+1充电器+1塑盒 圆插头110-220V;Berbequim de 12 V/nominal de 21 V (a confirmar) 3 baterias de 1.200 mA 24 acessórios + 2 baterias + 1 carregador + 1 caixa de plástico Plugue redondo de 110-220 V;deepl-novidades;
 HB-020;7口3.0排插;Tomada com 7 tomadas e 3,0;deepl-novidades;
 HB-022;USB/TPC 7合1 5usb+TPC;USB/TPC 7 em 1: 5 USB + TPC;deepl-novidades;
 HB-028;扩展坞;Dock;deepl-novidades;sim
 HB-029;扩展坞;Dock;deepl-novidades;sim
 HB-034;扩展坞 USB/TPC 4合1 4USB1口3.0 3口2.0;Dock USB/TPC 4 em 1: 4 portas USB, 1 porta 3.0 e 3 portas 2.0;deepl-novidades;
+HJ-705;暴汗服;Roupa para suar muito;deepl-novidades;sim
+HJ-706;暴汗裤;Calça de treino;deepl-novidades;
 HJ-713;足贴;Adesivos para os pés;deepl-novidades;
+HJ-714;固定托带;Cinta de fixação;deepl-novidades;
 HJ-724;后跟套;Protetor de calcanhar;deepl-novidades;sim
 HJ-738;护膝 涤纶;Joelheira de poliéster;deepl-novidades;
+HJ-755;健身护腕带;Pulseira de proteção para malhação;deepl-novidades;
+HJ-756;冰袖;Manga gelada;deepl-novidades;sim
+HJ-757;冰敷护膝冰袋;Joelheira com bolsa de gelo;deepl-novidades;sim
+HJ-758;全脸遮阳帽;Chapéu de proteção solar para todo o rosto;deepl-novidades;
+HJ-759;收腹塑身美体裤;Calça modeladora para barriga e corpo;deepl-novidades;
+HJ-760;塑身背心;Camiseta modeladora;deepl-novidades;sim
+HJ-761;面罩;Máscara;deepl-novidades;
+HJ-762;拇指外翻矫正带;Faixa corretiva para joanete;deepl-novidades;sim
 HJ-763;男士腰带 涤纶;Cinto masculino de poliéster;deepl-novidades;
 HJ-764;护膝 黑色款;Joelheira preta;deepl-novidades;sim
 HJ-765;护脚踝 黑色款;Protetor de tornozelo, modelo preto;deepl-novidades;
@@ -46,6 +76,14 @@ HJ-767;露趾压力袜套 尼龙+弹力丝 opp袋装;Meias de compressão com de
 HJ-768;防晒帽 opp袋装 涤纶;Chapéu de proteção solar, embalado em saco OPP, de poliéster;deepl-novidades;
 HJ-769;遮阳面罩（250装箱，OPP袋装）;Viseira de proteção solar (caixa com 250 unidades, embaladas em sacos OPP);deepl-novidades;
 HJ-770;膝盖加热 USB插电款 TPC口;Aquecedor de joelho com alimentação por USB e entrada TPC;deepl-novidades;
+HJ-771;纹身袖套;Manga de tatuagem;deepl-novidades;sim
+HJ-772;冰袖套;Manga de gelo;deepl-novidades;sim
+HJ-773;瑜伽服;Roupas de ioga;deepl-novidades;sim
+HJ-774;魔力袜;Meias Mágicas;deepl-novidades;
+HJ-775;护手腕;Proteção para os pulsos;deepl-novidades;
+HJ-776;压力袜护套;Capa para meias de compressão;deepl-novidades;
+JMQ-733;迷你筋膜枪 TPC口 500毫安;Mini massageador de fascia com conector TPC, 500 mA;deepl-novidades;
+JMQ-734;肩颈按摩仪 小盒;Aparelho de massagem para ombros e pescoço – Caixinha;deepl-novidades;
 LFJ-3018;LFJ-3018;LFJ-3018;deepl-novidades;sim
 LFJ-3024;TXD-KM-6558散装（LFJ-3024);TXD-KM-6558 a granel (LFJ-3024);deepl-novidades;
 LFJ-3041;SMJ-KM-1845;SMJ-KM-1845;deepl-novidades;sim
@@ -61,6 +99,7 @@ LFJ-3105;TXD-KM-T91;TXD-KM-T91;deepl-novidades;sim
 LFJ-3112;LFJ-KM-999;LFJ-KM-999;deepl-novidades;sim
 LFJ-3130;LFJ-KM-1878;LFJ-KM-1878;deepl-novidades;sim
 LFJ-3138;LFJ-KM-2293;LFJ-KM-2293;deepl-novidades;sim
+LFJ-3158;四合一剃毛器 150毫安 TPC口;Aparador 4 em 1, 150 mA, entrada TPC;deepl-novidades;
 LFJ-3161;宠物4合1电推剪 500毫安 TPC口;Cortador elétrico 4 em 1 para animais de estimação, 500 mA, entrada TPC;deepl-novidades;
 LFJ-3162;三合一剃须刀 600毫安 V8充电口 注意改：;Depilador 3 em 1, 600 mA, porta de carregamento V8. Atenção: correção:;deepl-novidades;
 LFJ-3165;LFJ-KM-1783;LFJ-KM-1783;deepl-novidades;sim
@@ -92,11 +131,14 @@ ML-AC167;AC门铃;Campainha AC;deepl-novidades;sim
 MZH-6551;耳勺套装6件套;Conjunto de 6 peças de colheres para orelha;deepl-novidades;
 QCC-006;3.1A车充;Carregador de carro 3,1 A;deepl-novidades;
 QCC-009;C26车载MP3;MP3 para carro C26;deepl-novidades;sim
+RYP-1008;108婴儿背带;108 porta-bebês;deepl-novidades;
 RYP-1015;手持缝纫机 手动款;Máquina de costura portátil – modelo manual;deepl-novidades;
+RYP-1019;018 静音式婴儿吸鼻器（小盒） 500毫安 TPC口;018 Aspirador nasal silencioso para bebês (caixinha) 500 mA, conector TPC;deepl-novidades;
 RYP-1021;文件袋 内页13个透明袋OPP袋装;Pasta para documentos com 13 bolsos transparentes (OPP) no interior;deepl-novidades;
 RYP-1023;五色阻力带;Fitas elásticas de resistência em cinco cores;deepl-novidades;
 RYP-1049;马桶疏通器;Desentupidor de vaso sanitário;deepl-novidades;
 RYP-1056;儿童防撞帽 涤纶;Capacete infantil de proteção contra impactos – poliéster;deepl-novidades;
+RYP-1062;衣服剃毛器 V8口 300毫安;Aparador de pelos para roupas, entrada V8, 300 mA;deepl-novidades;
 RYP-1064;运动背心收纳包 opp袋装;Bolsa para guardar camisetas de ginástica – embalada em saco OPP;deepl-novidades;
 RYP-1065;儿童防丢牵引绳 1.5m;Corda de segurança para crianças, 1,5 m;deepl-novidades;
 RYP-1066;护颈靠枕 环保PVC opp袋装;Almofada para proteger o pescoço, embalada em saco de PVC/OPP ecológico;deepl-novidades;
@@ -104,8 +146,18 @@ RYP-1067;月子头巾 氨纶 opp袋装;Lenço para o pós-parto com spandex, emb
 RYP-1068;旅行马桶坐垫 PO膜 每袋50片;Proteção para assento de vaso sanitário de viagem em filme PO – 50 unidades por pacote;deepl-novidades;
 RYP-1069;汽车座椅后背收纳袋 opp袋装;Bolsa de armazenamento para encosto de banco de carro, embalada em saco OPP;deepl-novidades;
 RYP-1070;防滑前掌垫;Almofada antiderrapante na parte da frente do pé;deepl-novidades;
+RYP-1073;黑色马头面罩 塑料;Máscara preta em forma de cabeça de cavalo, de plástico;deepl-novidades;
+RYP-1074;九合一清洁刷 纯铁齿轮 纯铜电机 TPC口 1500毫安;Escova de limpeza 9 em 1 – Engrenagem de ferro puro – Motor de cobre puro – Conector TPC – 1.500 mA;deepl-novidades;
+RYP-1075;云朵鞋垫;Palmilhas “Nuvem”;deepl-novidades;
+RYP-1076;宠物喂食饮水器350ml;Bebedouro para animais de estimação 350 ml;deepl-novidades;
+RYP-1077;背部矫正带;Cinta corretiva para as costas;deepl-novidades;sim
+RYP-1078;迷你封口机 1300毫安动力电池 TPC口;Mini seladora com bateria de 1.300 mA e conector TPC;deepl-novidades;sim
 RYP-819;拉力绳11件套 线长1M;Conjunto de 11 cordas de resistência, comprimento de 1 m;deepl-novidades;
 SHB-201;D20手环;Pulseira D20;deepl-novidades;sim
+TX-3002;电视天线/3m足32编;Antena de TV / 3 m, 32 fios;deepl-novidades;
+TX-3003;电视天线(吸塑款) 足5米64编 底座铁+强磁;Antena de TV (modelo em plástico moldado) – 5 metros, 64 fios, base de ferro + ímã potente;deepl-novidades;
+TX-3006;电视天线/3m足64编;Antena de TV / 3 m, 64 fios;deepl-novidades;
+TX-3008;电视天线 足5米64编;Antena de TV com 5 metros e 64 fios;deepl-novidades;sim
 YKQ-107;PS4无线手柄/ / YKQ-107 / PS4无线手柄;Controle sem fio para PS4 / / YKQ-107 / Controle sem fio para PS4;deepl-novidades;sim
 YKQ-113;PS4无线手柄/ / YKQ-107 / PS4无线手柄;Controle sem fio para PS4 / / YKQ-107 / Controle sem fio para PS4;deepl-novidades;sim
 YKQ-116;PS4无线手柄/ / YKQ-107 / PS4无线手柄;Controle sem fio para PS4 / / YKQ-107 / Controle sem fio para PS4;deepl-novidades;sim
@@ -113,8 +165,19 @@ YKQ-120;PS4无线手柄/ / YKQ-107 / PS4无线手柄;Controle sem fio para PS4 /
 YKQ-123;PS4无线手柄/ / YKQ-107 / PS4无线手柄;Controle sem fio para PS4 / / YKQ-107 / Controle sem fio para PS4;deepl-novidades;sim
 YKQ-128;PS4无线手柄/ / YKQ-107 / PS4无线手柄;Controle sem fio para PS4 / / YKQ-107 / Controle sem fio para PS4;deepl-novidades;sim
 YKQ-93;电视机万能遥控器;Controle remoto universal para TV;deepl-novidades;sim
+YS-9001;5节手开伞;Abertura manual do paraquedas em 5 etapas;deepl-novidades;sim
+YS-9002;3节全自动防晒伞;Guarda-sol com proteção solar totalmente automático de 3 seções;deepl-novidades;
+YS-9004;3节半自动伞;Guarda-chuva semiautomático de 3 seções;deepl-novidades;
+YS-9006;3节全自动伞;Guarda-chuva totalmente automático de 3 seções;deepl-novidades;
+YS-9008;3节小米3全自动黑胶伞;Guarda-chuva de vinil preto totalmente automático Xiaomi 3, com 3 seções;deepl-novidades;
+YS-9009;3节小米全自动黑胶伞;Guarda-chuva de vinil totalmente automático da Xiaomi com 3 seções;deepl-novidades;
+YS-9010;名称：圆五折＋拉链包;Nome: Bolsa redonda com 50% de desconto + zíper;deepl-novidades;
+YS-9011;高尔夫彩纤;Golf Cai Xian;deepl-novidades;sim
+YS-9013;雨水开花三折伞;Guarda-chuva dobrável em três partes da Yushui;deepl-novidades;
+YS-9014;反向双层伞;Guarda-chuva duplo invertido;deepl-novidades;sim
 YXJ-668;M8游戏机大包装(40装箱， ）;Embalagem grande do console M8 (caixa com 40 unidades);deepl-novidades;
 YXJ-697;R36S游戏机;Console R36S;deepl-novidades;sim
+ZJ-103;折叠支架黑色;Suporte dobrável preto;deepl-novidades;
 ZJ-114;懒人支架 +PP透明袋装;Suporte prático + embalado em saco plástico transparente;deepl-novidades;
 ZJ-116;S981支架;Suporte S981;deepl-novidades;sim
 ZJ-119;头戴拍摄支架 opp袋装;Suporte para filmagem de cabeça, embalado em saco OPP;deepl-novidades;

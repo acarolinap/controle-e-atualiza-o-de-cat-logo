@@ -46,7 +46,7 @@ DB_CONFIG = {
 }
 
 # --------------------------------------------------------------- configuração
-WHATSAPP = "(11) 95132-9999"
+WHATSAPP = "(11) 96732-0023"
 INSTAGRAM = "@LUKTONIMPORTS"
 
 TITULOS = {                              # seção do banco -> texto vermelho do cabeçalho
