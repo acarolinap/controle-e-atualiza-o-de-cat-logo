@@ -935,7 +935,7 @@ def desenhar_card(slide, cache, prod, cx, cy, cw, ch, logo_path):
         fill_rgb=COR_BRANCO, raio=raio_card,
     )
 
-    faixa_h = 38.0
+    faixa_h = 36.0
     faixa_y = cy + ch - faixa_h
     raio_faixa = min(0.5, 14.0 / faixa_h)
     _add_forma(
@@ -962,7 +962,7 @@ def desenhar_card(slide, cache, prod, cx, cy, cw, ch, logo_path):
             linhas_st, alinhamento=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE,
         )
 
-    cursor_y = faixa_y - 4.0
+    cursor_y = faixa_y - 3.0
 
     preco_h = 27.0
     cursor_y -= preco_h
@@ -979,39 +979,6 @@ def desenhar_card(slide, cache, prod, cx, cy, cw, ch, logo_path):
     _add_run(p_val, prod["preco_fmt"] if prod["preco_fmt"] else "--", 23.0, cor_novo, negrito=True)
     cursor_y -= 3.0
 
-    if prod["pcs_cx"] is not None:
-        pcs_h = 15.0
-        cursor_y -= pcs_h
-        _add_caixa_linhas(
-            slide, cx + 4.0, cursor_y, cw - 8.0, pcs_h,
-            [{"texto": f"{prod['pcs_cx']} PCS/CX", "tam_px": 11.5, "cor": COR_PCS, "negrito": False}],
-        )
-        cursor_y -= 1.0
-
-    tem_cn = bool(prod["nome_cn"] and prod["nome_cn"] != prod["sku"] and prod["nome_cn"] != prod["nome_pt"])
-    if tem_cn:
-        tam_cn = 9.0 if len(prod["nome_cn"]) > 18 else 12.0
-        n_lin_cn = _estimar_linhas(prod["nome_cn"], tam_cn, cw - 12.0, eh_cn=True)
-        cn_h = max(13.0, n_lin_cn * (tam_cn * 1.18) + 2.0)
-        cursor_y -= cn_h
-        _add_caixa_linhas(
-            slide, cx + 6.0, cursor_y, cw - 12.0, cn_h,
-            [{"texto": prod["nome_cn"], "tam_px": tam_cn, "cor": COR_CINZA_TEXTO,
-              "negrito": False, "fonte": FONTE_CN, "line_spacing": 1.08}],
-        )
-
-    tem_pt = bool(prod["nome_pt"] and prod["nome_pt"] != prod["sku"])
-    if tem_pt:
-        tam_pt = 9.0 if len(prod["nome_pt"]) > 30 else 12.0
-        n_lin_pt = _estimar_linhas(prod["nome_pt"], tam_pt, cw - 12.0, eh_cn=False)
-        pt_h = max(13.0, n_lin_pt * (tam_pt * 1.18) + 2.0)
-        cursor_y -= pt_h
-        _add_caixa_linhas(
-            slide, cx + 6.0, cursor_y, cw - 12.0, pt_h,
-            [{"texto": prod["nome_pt"].upper(), "tam_px": tam_pt, "cor": COR_CINZA_TEXTO,
-              "negrito": False, "line_spacing": 1.08}],
-        )
-
     if prod["sku"]:
         sku_h = 18.0
         cursor_y -= sku_h
@@ -1021,7 +988,7 @@ def desenhar_card(slide, cache, prod, cx, cy, cw, ch, logo_path):
         )
         cursor_y -= 6.0
 
-    foto_y = cy + 5.0
+    foto_y = cy + 3.0
     foto_h = max(35.0, cursor_y - foto_y)
     fonte_img = prod.get("imagem_bytes") or prod.get("imagem_path")
     if fonte_img:
@@ -1269,12 +1236,12 @@ def gerar_pptx(
     # Medidas do layout catalogo.html
     y_corpo = 108.0
     h_corpo = SLIDE_H_PX - 108.0 - 46.0 - 58.0
-    grade_x = 74.0
-    grade_y = y_corpo + 14.0
-    grade_w = SLIDE_W_PX - 74.0 - 78.0 - 10.0
-    grade_h = h_corpo - 14.0 - 10.0 - 12.0
-    col_gap = 19.0
-    row_gap = 18.0
+    grade_x = 22.0                                 # padding-left: 22px
+    grade_y = y_corpo + 44.0                       # padding-top: 44px
+    grade_w = SLIDE_W_PX - 22.0 - 18.0 - 9.0       # padding-right: 18px + sombra 9px
+    grade_h = h_corpo - 44.0 - 36.0 - 12.0         # padding-bottom: 36px + sombra 12px
+    col_gap = 17.0
+    row_gap = 46.0
     cw = (grade_w - 2.0 * col_gap) / 3.0
     ch = (grade_h - 2.0 * row_gap) / 3.0
 

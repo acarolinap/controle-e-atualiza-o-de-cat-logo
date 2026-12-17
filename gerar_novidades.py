@@ -164,25 +164,42 @@ def ler_planilha(caminho):
     if not linhas_com_idx:
         raise SystemExit("A planilha está vazia.")
 
-    _, cab_raw = linhas_com_idx[0]
-    cabecalho = [chave(c) if c is not None else "" for c in cab_raw]
-    colunas = {}
-    for campo, nomes in ALIASES.items():
-        for i, h in enumerate(cabecalho):
-            if h in nomes:
-                colunas[campo] = i
-                break
-        if campo not in colunas:
-            for i, h in enumerate(cabecalho):
-                if h and any(n in h for n in nomes):
-                    colunas[campo] = i
+    def _mapear_cabecalho(linha_raw):
+        cab = [chave(c) if c is not None else "" for c in linha_raw]
+        cols = {}
+        for campo, nomes in ALIASES.items():
+            for i, h in enumerate(cab):
+                if h in nomes:
+                    cols[campo] = i
                     break
-    if "codigo" not in colunas and "nome_cn" not in colunas and "nome_pt" not in colunas:
-        raise SystemExit("Cabeçalho não reconhecido. Colunas lidas: " + ", ".join(h for h in cabecalho if h))
+            if campo not in cols:
+                for i, h in enumerate(cab):
+                    if h and any(n in h for n in nomes):
+                        cols[campo] = i
+                        break
+        return cab, cols
+
+    idx_cab = None
+    colunas = {}
+    melhor_score = 0
+    for pos_lista, (_, linha_raw) in enumerate(linhas_com_idx[:20]):
+        _, cols = _mapear_cabecalho(linha_raw)
+        tem_principal = any(k in cols for k in ("codigo", "nome_cn", "nome_pt"))
+        if tem_principal and len(cols) > melhor_score:
+            melhor_score = len(cols)
+            idx_cab = pos_lista
+            colunas = cols
+
+    if idx_cab is None:
+        amostra = [
+            f"L{r_idx + 1}: " + ", ".join(chave(c) for c in l if c is not None and str(c).strip())
+            for r_idx, l in linhas_com_idx[:5]
+        ]
+        raise SystemExit("Cabeçalho não reconhecido.\n  " + "\n  ".join(amostra))
 
     itens = []
     ordem_seq = 0
-    for row_idx, l in linhas_com_idx[1:]:
+    for row_idx, l in linhas_com_idx[idx_cab + 1:]:
         primeiro = str(l[0]).strip() if l and l[0] is not None else ""
         if primeiro in ("合计", "总计") or primeiro.lower() == "total":
             continue
